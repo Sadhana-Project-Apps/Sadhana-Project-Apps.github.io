@@ -3768,7 +3768,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 1 Dec 2026 (${APP_VER}) · Staff can save and sign drafts without the admin</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 3 Dec 2026 (${APP_VER}) · Correcting an approved signed report saves properly</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -4916,7 +4916,10 @@ async function saveDraft(){
   }
   const body = {projectId:d.projectId, type:d.type, seq:d.seq, number:d.number, data, signatures:[], createdBy:d.createdBy, createdAt:d.createdAt, updatedAt:now, updatedBy:S.me||null, ...(d.fmt ? {fmt: d.fmt} : {}),
     ...(d._revNo ? {rev: d._revNo, revs: d._revs} : {})};
-  await S.db.doc(dpath(d.id, d.type)).set(body);
+  if(d._redo){   // correction: change only what the correction changes (keeps who made it, number, project…)
+    const up = {data, signatures: [], rev: body.rev, revs: body.revs, fixOk: null, fixReq: null, updatedAt: now, updatedBy: S.me || null, ...(d.fmt ? {fmt: d.fmt} : {})};
+    await S.db.doc(dpath(d.id, d.type)).update(up);
+  } else await S.db.doc(dpath(d.id, d.type)).set(body);
   if(d._redo){ delete d._redo; delete d._redoWhy; Object.assign(d, {rev: body.rev, revs: body.revs, signatures: [], fixOk: null, fixReq: null}); const g = docById(d.id); if(g) Object.assign(g, body, {fixOk: null, fixReq: null}); toast(`Corrected — now Rev ${body.rev}. Sign it again to publish.`); }
   S.dirty = false;
   if(d.type === 'PR' && !S.isSub && !S.importingPR) sharePRLast({...d, ...body, id: d.id});
@@ -4933,7 +4936,7 @@ function dbErr(e){
   console.error(e);
   const c = e?.code;
   if(c === 'permission-denied' && (isClaimType(S.draft?.type) || isClaimType(docById(S.view?.id)?.type))){ S.claimsBlocked = true; claimsBlockedMsg(); return; }
-  let pref = ''; if(c === 'permission-denied'){ try { const dd = S.draft || docById(S.view?.id) || {}; const sg = (dd.signatures || []); pref = ` (ref ${S.realRole || S.myRole || '-'}${isIntern(S.me) ? '/int' : ''} · ${dd.type || '-'} · ${dd.id ? 'saved' : 'new'} · s${sg.filter(Boolean).length}/${sg.length} · r${dd.rev || 0}${dd.revs ? '/' + dd.revs.length : ''} · ${APP_VER})`; } catch(x){} }
+  let pref = ''; if(c === 'permission-denied'){ try { const dd = S.draft || docById(S.view?.id) || {}; const sg = (dd.signatures || []); pref = ` (ref ${S.realRole || S.myRole || '-'}${isIntern(S.me) ? '/int' : ''} · ${dd.type || '-'} · ${dd.id ? 'saved' : 'new'} · s${sg.filter(Boolean).length}/${sg.length} · r${dd.rev || 0}${dd.revs ? '/' + dd.revs.length : ''}${dd._redo ? ' · fix' + (dd.fixOk ? (dd.fixOk.by === S.me ? '✓' : '≠') : '0') : ''} · ${APP_VER})`; } catch(x){} }
   toast(c==='permission-denied'||c==='invalid_argument' ? 'You don\'t have permission to do this — ask an admin.' + pref : c==='too_large' ? 'That photo is too large — try another.' : c==='quota_exceeded' ? 'Storage is full — delete old drafts or contact the owner.' : 'Could not save — check your connection and try again.', true);
 }
 
@@ -5455,7 +5458,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z110';
+const APP_VER = 'Z111';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
