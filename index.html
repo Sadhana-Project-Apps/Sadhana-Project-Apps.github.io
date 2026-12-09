@@ -2665,6 +2665,7 @@ function projectView(id, tab){
   ${S.canWrite && !intern() && !S.isSub ? `<button class="btn" data-act="programme" data-p="${esc(id)}" title="MS Project work programme (.mpp) — schedule % for the S-curve, actual %, forecast">📈 Work programme${p.programme ? ' · ' + esc(String(progActual(p.programme))) + '%' : ''}</button>` : ''}
   <button class="btn" data-act="files" data-id="${esc(id)}">📁 Project files <i style="font-style:normal;opacity:.6">${S.files.filter(f => f.projectId === id && f.status !== 'uploading').length}</i></button>
   <button class="btn" data-act="presentproj" data-p="${esc(id)}">▶ Present</button>
+  ${ownerMe() ? `<button class="btn" data-act="askclaude" data-p="${esc(id)}" title="Only you see this — copies this project's details so Claude can write an ad hoc document">✨ Ask Claude</button>` : ''}
   ${S.canWrite && !intern()?`<button class="btn" data-act="editproj" data-id="${esc(id)}">Edit project</button>`:''}</div>
   ${S.canWrite && !intern() && !S.isSub && PROJECT_PRESETS.some(x => x.test(p)) && !S.docs.some(d => d.projectId === id && d.type === 'PR' && !d.deleted) ? `<div class="card pad" style="margin-bottom:14px;border:2px dashed var(--accent,#2f7d32)"><b>📥 Progress reports already submitted to the client aren't in the app yet</b><div class="small muted" style="margin:4px 0 10px">Choose the Word files (e.g. PR No.1 – No.5) once. Everything in them goes into the app — S-curve, progress summary, forecast, progress by level, issues, manpower, manhours and photos — and the next progress report starts from the last one, so staff only update what changed.</div><label class="btn pri" style="margin:0">Choose the Word files<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden data-axpr="${esc(id)}"></label></div>` : ''}
   ${projRecordsCard(id)}
@@ -3768,7 +3769,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 3 Dec 2026 (${APP_VER}) · Correcting an approved signed report saves properly</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 9 Dec 2026 (${APP_VER}) · ✨ Ask Claude on each project (owner only)</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5458,7 +5459,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z111';
+const APP_VER = 'Z112';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -6703,6 +6704,72 @@ async function saveProject(id){
   } catch(e){ dbErr(e); }
 }
 
+
+/* ---------- ✨ Ask Claude (owner only): a project brief copied for Claude, for ad hoc documents ---------- */
+function ownerMe(){ try { return !!(S.canAdmin && !S.viewAs && isOwnerEmail((S.users || []).find(u => u.id === S.me))); } catch(e){ return false; } }
+const AC_KINDS = [
+  ['EOT letter', 'Write an Extension of Time (EOT) application letter from us to the client for this project. Reason for delay: [state the reason]. Days requested: [no. of days]. Refer to the contract dates, rain / no-work days and issues recorded in the daily reports below.'],
+  ['Risk assessment', 'Prepare a risk assessment (HIRARC) for this project: [activity, e.g. hacking of RC slab]. Use a table with activity, hazards, effects, existing controls, likelihood, severity, risk rating and additional controls.'],
+  ['Inventory list', 'Prepare an inventory list of machinery, tools and equipment on site for this project, based on the equipment movement and daily report records below. Columns: no., description, category, serial / reg. no., qty, condition, date in, remarks.'],
+  ['Method statement', 'Prepare a method statement for [scope of work] for this project, with sequence of work, manpower, machinery, safety precautions and environmental controls.'],
+  ['Letter to client', 'Write a formal letter from us to the client about: [subject]. Keep it short and professional.'],
+  ['Summary', 'Summarise the status of this project for a client meeting: progress against programme, works done recently, issues / delays and next steps.']];
+function docPlain(d, rowsMax){
+  const T = TT(d), x = d.data || {}, L = [];
+  const val = v => Array.isArray(v) ? v.filter(z => !isEmpty(z)).join(', ') : (v && typeof v === 'object' ? '' : String(v ?? '').trim());
+  T.fields.forEach(f => { if(!f.k || ['photos', 'draftbtn', 'prmpp', 'mm', 'helvetica', ''].includes(f.t)) return; const v = x[f.k];
+    if(f.t === 'table'){ const hasQ = (f.cols || []).some(c => c.k === 'qty'), rows = (v || []).filter(r => r && Object.values(r).some(z => !isEmpty(z)) && (!hasQ || numv(r.qty) > 0)); if(!rows.length) return;
+      const cols = (f.cols || []).filter(c => rows.some(r => !isEmpty(r[c.k]))).slice(0, 12);
+      L.push(`${f.l}:`, '  ' + cols.map(c => c.l).join(' | '));
+      rows.slice(0, rowsMax || 40).forEach(r => L.push('  ' + cols.map(c => val(r[c.k]) || '-').join(' | ')));
+      if(rows.length > (rowsMax || 40)) L.push(`  … ${rows.length - (rowsMax || 40)} more rows`); return; }
+    const t = (f.t === 'date' && /^\d{4}-\d\d-\d\d$/.test(String(v || ''))) ? dmy(v) : val(f.t === 'auto' ? (() => { try { return autoValue(f, d); } catch(e){ return v; } })() : v); if(!t) return;
+    L.push(t.includes('\n') ? `${f.l}:\n  ${t.replace(/\n/g, '\n  ')}` : `${f.l}: ${t}`); });
+  return L.join('\n');
+}
+function projBrief(pid, o){
+  const p = projById(pid) || {}, co = company(), L = [], docs = S.docs.filter(d => d.projectId === pid && !d.deleted);
+  const h = t => L.push('', '## ' + t);
+  L.push('# Project brief — ' + (p.name || p.code), `Prepared from the ${co.name} site records app on ${dmy(today())}.`);
+  if(o.ask) L.push('', '## What I need', o.ask, '', `Write it in ${o.lang === 'ms' ? 'Bahasa Melayu' : 'English'}, ready to send as a ${co.name} document. Use only the facts below; where something is missing, leave a clear [placeholder] rather than inventing it. Give me the finished document as a Word file I can download.`);
+  h('Our company');
+  [['Company', co.name], ['Reg. no.', co.regNo], ['Address', co.address], ['Phone', co.phone], ['Email', co.email], ['Prepared by', (S.names[S.me] || '') + (S.myDes ? ', ' + S.myDes : '')]].forEach(([l, v]) => v && L.push(`${l}: ${v}`));
+  h('Project');
+  [['Project code', p.code], ['Project name', p.name], ['Status', p.status || 'Active'], ['Client', p.client], ['Client address', p.clientAddress], ['Client contact (Attn)', p.clientAttn], ['Client reference', p.clientRef], ['Consultant / engineer', p.consultant],
+   ['Site location', p.location], ['Contract / LOA no.', p.contractNo], ['Start date', dmy(p.start)], ['Completion date', dmy(p.end)], ['Contract period', p.start && p.end ? projDaysText(p.start, p.end) : ''], ['Project manager', p.pm], ['Insurance', p.insurance]].forEach(([l, v]) => v && L.push(`${l}: ${v}`));
+  (p.eots || []).forEach(e => L.push(`EOT ${e.n}: +${e.days} days to ${dmy(e.newEnd)} (approved ${dmy(e.approvedOn)}${e.ref ? ', ' + e.ref : ''})`));
+  if(o.prog && p.programme){ const g = p.programme; h(`Work programme (as at ${dmy(g.asAt) || '-'}) — overall actual ${progActual(g)}%`);
+    (g.tasks || []).slice(0, 120).forEach(t => L.push(`${'  '.repeat(Math.max(0, (t.lvl || 1) - 1))}${t.name}${t.s || t.f ? ` (${progDMY(t.s)} – ${progDMY(t.f)})` : ''}${t.pc != null ? ' — ' + t.pc + '%' : ''}`)); }
+  if(o.list){ h(`Documents in this project (${docs.length})`);
+    docs.slice().sort((a, b) => String(docDate(a)).localeCompare(String(docDate(b)))).forEach(d => { let st = ''; try { st = statusOf(d).label; } catch(e){}
+      L.push(`${d.number} · ${(TYPES[d.type] || {}).name || d.type} · ${docTitle(d)} · ${dmy(docDate(d))} · ${st}`); }); }
+  const latest = (type, n) => docs.filter(d => d.type === type).sort((a, b) => String(docDate(b)).localeCompare(String(docDate(a)))).slice(0, n);
+  if(o.dsr){ const ds = latest('DSR', o.dsr).reverse(); if(ds.length){ h(`Latest daily site reports (${ds.length})`); ds.forEach(d => L.push('', `### ${d.number} — ${dmy(docDate(d))}`, docPlain(d, 25))); } }
+  if(o.pr){ const pr = latest('PR', 1)[0]; if(pr){ h(`Latest progress report — ${pr.number} (${dmy(docDate(pr))})`); L.push(docPlain(pr, 40)); } }
+  if(o.more){ ['EMD', 'RFI', 'LTR', 'SI', 'NCR', 'MOM'].forEach(t => { const ds = latest(t, 5); if(!ds.length || !TYPES[t]) return; h(`Latest ${TYPES[t].name} (${ds.length})`); ds.reverse().forEach(d => L.push('', `### ${d.number} — ${docTitle(d)} — ${dmy(docDate(d))}`, docPlain(d, 30))); }); }
+  if(o.files){ const fs = S.files.filter(f => f.projectId === pid && f.status !== 'uploading' && !f.secure); if(fs.length){ h(`Project files (${fs.length})`); fs.forEach(f => L.push(`${f.title || f.name}${f.category ? ' · ' + f.category : ''}${f.expiry ? ' · expires ' + dmy(f.expiry) : ''}`)); } }
+  return L.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+function askClaudeForm(pid){
+  const p = projById(pid); if(!p) return; let o = {}; try { o = JSON.parse(localStorage.getItem('sde-ac') || '{}'); } catch(e){}
+  const ck = (k, l, def) => `<label><input type="checkbox" class="acOpt" data-k="${k}" ${(o[k] ?? def) ? 'checked' : ''}> ${l}</label>`;
+  showModal(`<div class="box"><div class="mh"><h3>✨ Ask Claude — ${esc(p.code)}</h3></div><div class="mb"><div class="fgrid">
+    <div class="fld"><div class="hint" style="margin:0 0 6px">Only you see this. The app copies this project's details; Claude opens and you paste them in (Ctrl+V or long-press → Paste). Your Claude subscription is used — no extra cost.</div></div>
+    <div class="fld"><label>What do you need?</label><div class="tabs" style="margin:0 0 6px;flex-wrap:wrap">${AC_KINDS.map((k, i) => `<button type="button" data-act="acchip" data-i="${i}">${esc(k[0])}</button>`).join('')}</div>
+      <textarea id="acAsk" rows="5" placeholder="e.g. EOT letter for 21 days — late site possession and 6 days heavy rain in November">${esc(o.lastAsk || '')}</textarea><div class="hint">Replace anything in [brackets].</div></div>
+    <div class="fld half"><label>Language</label><select id="acLang"><option value="en">English</option><option value="ms" ${o.lang === 'ms' ? 'selected' : ''}>Bahasa Melayu</option></select></div>
+    <div class="fld half"><label>Daily reports to include</label><select id="acDsr">${[0, 3, 7, 14, 30].map(n => `<option value="${n}" ${(o.dsr ?? 7) == n ? 'selected' : ''}>${n ? 'Latest ' + n : 'None'}</option>`).join('')}</select></div>
+    <div class="fld"><label>Also include</label><div class="checks">${ck('prog', 'Work programme & %', 1)}${ck('list', 'List of all documents', 1)}${ck('pr', 'Latest progress report', 1)}${ck('more', 'Latest equipment movement, RFI, letters, instructions, NCR, minutes', 1)}${ck('files', 'List of project files (permits, insurance…)', 1)}</div></div>
+    <div class="fld"><div class="small muted" id="acSize"></div></div>
+  </div></div><div class="mf"><button class="btn ghost" data-act="acdl" data-p="${esc(pid)}">⤓ Save as file</button><button class="btn pri" data-act="acgo" data-p="${esc(pid)}">📋 Copy &amp; open Claude</button></div>
+  <div class="mb" style="padding-top:0"><div class="hint">When Claude gives you the document, keep it in this project: <button class="btn sm" data-act="files" data-id="${esc(pid)}">📁 Project files</button></div></div></div>`);
+  acSize(pid);
+}
+function acOpts(){ const o = {ask: ($('#acAsk')?.value || '').trim(), lang: $('#acLang')?.value || 'en', dsr: +($('#acDsr')?.value || 0)};
+  document.querySelectorAll('.acOpt').forEach(i => o[i.dataset.k] = i.checked);
+  try { localStorage.setItem('sde-ac', JSON.stringify({...o, ask: undefined, lastAsk: o.ask})); } catch(e){} return o; }
+function acSize(pid){ const el = $('#acSize'); if(!el) return; try { const t = projBrief(pid, acOpts()); el.textContent = `Brief: about ${Math.round(t.length / 100) / 10}k characters, ${t.split('\n').length} lines.`; } catch(e){ el.textContent = ''; } }
+
 /* ---------- modal helpers ---------- */
 function showModal(html){ S.modalOpen = true; $('#modal').innerHTML = `<div class="modal" data-act="backdrop">${html}</div>`;
   // every window closes only with its ✕ (or Cancel / Save) — never by tapping outside
@@ -7161,6 +7228,17 @@ document.addEventListener('click', async e => {
     case 'savedes': { const v = ($('#myDes') || {}).value || '', nm = (($('#myName') || {}).value || '').trim().replace(/\s+/g, ' '); if($('#myName') && nm.length < 2){ toast('Enter your name.', true); break; } try { await S.db.doc('users/' + S.me).update({designation: v.trim(), ...(nm ? {name: nm} : {})}); S.myDes = v.trim(); if(nm){ S.names[S.me] = nm; (S.users || []).forEach(u => { if(u.id === S.me || u.uid === S.me) u.name = nm; }); try { FB.auth?.currentUser && FB.authM?.updateProfile(FB.auth.currentUser, {displayName: nm}).catch(() => {}); } catch(e2){} } toast('Saved ✓'); render(); } catch(err){ dbErr(err); } break; }
     case 'eotapprove': if(!(S.canEdit || el.dataset.by === S.me || !el.dataset.by)){ toast('Only the person who sent the EOT letter (or an admin) updates the approved date.', true); break; } eotApproveForm(el.dataset.p); break;
     case 'eotsave': saveEotApproval(el.dataset.p, el); break;
+    case 'askclaude': if(ownerMe()) askClaudeForm(el.dataset.p); break;
+    case 'acchip': { const t = $('#acAsk'), k = AC_KINDS[+el.dataset.i]; if(t && k){ t.value = k[1]; t.focus(); } acSize(S.view?.id); break; }
+    case 'acgo': case 'acdl': { const pid = el.dataset.p, o = acOpts(); if(o.ask.length < 3){ toast('Say what document you need.', true); $('#acAsk')?.focus(); break; }
+      const txt = projBrief(pid, o), p = projById(pid) || {}, fn = `${p.code || 'Project'}_brief_${today()}.txt`;
+      if(a === 'acdl'){ const b = new Blob([txt], {type: 'text/plain'}), u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = fn; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Saved — attach it in Claude'); break; }
+      let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch(e){}
+      const w = window.open('https://claude.ai/new', '_blank');
+      if(ok && w) toast('Copied — paste it in Claude (Ctrl+V)');
+      else if(ok) showModal(`<div class="box"><div class="mh"><h3>✓ Brief copied</h3></div><div class="mb"><p>Open Claude and paste it (Ctrl+V or long-press → Paste).</p><a class="btn pri" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div></div>`);
+      else showModal(`<div class="box"><div class="mh"><h3>Copy this brief</h3></div><div class="mb"><textarea style="width:100%;min-height:300px" readonly>${esc(txt)}</textarea></div></div>`);
+      break; }
     case 'ftitle': { const i = $('#fTitle'); if(i){ i.value = el.dataset.v; $('#fld_fTitle').classList.remove('err'); } break; }
     case 'fileaddcat': fileForm(el.dataset.p, {category: el.dataset.c, title: el.dataset.t || '', kind: 'upload'}); break;
     case 'chatcopy1': { const m = S.chat.find(x => x.id === el.dataset.id); if(!m) break;
