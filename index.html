@@ -3054,7 +3054,7 @@ function slideHTML(sl, i, n){
       ${sl.cd ? `<div class="sl-card"><span>Contract time</span><b>Day ${sl.cd.day}</b><i>of ${sl.cd.total}</i></div>` : ''}<div class="sl-cut">Cut-off ${esc(fmtDate(sl.cut))}</div></div>
     <div class="sl-chart">${sl.svg || '<div class="sl-none">No S-curve data in this report.</div>'}<div class="sl-leg"><i style="background:#2f6fb3"></i>Schedule <i style="background:#2E7D32"></i>Actual</div></div></div>${ft}</div>`;
   if(sl.k === 'table') return `<div class="slide"><h3>${esc(sl.title)}</h3><table class="sl-tb"><thead><tr>${sl.head.filter((h, j) => sl.head[j] !== '' || sl.rows.some(r => r.c && r.c[j])).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
-    ${sl.rows.map(r => r.g ? `<tr class="g"><td colspan="${sl.head.length}">${esc(r.g)}</td></tr>` : `<tr>${r.c.filter((v, j) => sl.head[j] !== '' || sl.rows.some(q => q.c && q.c[j])).map(v => `<td class="${/^(completed?)$/i.test(v) ? 'sl-done' : /^(in progress|ongoing|on-going)$/i.test(v) ? 'sl-prog' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${ft}</div>`;
+    ${sl.rows.map(r => r.g ? `<tr class="g"><td colspan="${sl.head.length}">${esc(r.g)}</td></tr>` : `<tr>${r.c.filter((v, j) => sl.head[j] !== '' || sl.rows.some(q => q.c && q.c[j])).map(v => `<td class="${/^(completed?|100(\.0+)?%)$/i.test(v) ? 'sl-done' : /^(in progress|ongoing|on-going|\d{1,2}(\.\d+)?%)$/i.test(v) ? 'sl-prog' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${ft}</div>`;
   if(sl.k === 'text') return `<div class="slide"><h3>${esc(sl.title)}</h3><div class="sl-text">${esc(sl.text).replace(/\n/g, '<br>')}</div>${ft}</div>`;
   if(sl.k === 'photos') return `<div class="slide"><h3>${esc(sl.title)}</h3><div class="sl-ph n${sl.items.length}">${sl.items.map(q => `<figure><img ${photoAttr(q.id)} alt=""><figcaption>${esc(q.cap)}</figcaption></figure>`).join('')}</div>${ft}</div>`;
   return `<div class="slide sl-end"><div class="sl-band"></div><h1>${esc(sl.title)}</h1><h2>${esc(sl.project)}</h2><div class="sl-pd">${esc(sl.company)}</div>${ft}</div>`;
@@ -3769,7 +3769,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 9 Dec 2026 (${APP_VER}) · ✨ Ask Claude on each project (owner only)</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 12 Dec 2026 (${APP_VER}) · Progress summary status shows % from the work programme</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -4389,6 +4389,7 @@ function applyProgramme(d, opts = {}){
 // rows are matched to activities by name within the same section; 100% → Completed (+ finish), 1–99% → In progress (keeps "Ongoing");
 // a row whose activity is still 0% is taken out (unless someone wrote a status or date in it); started activities not yet listed are
 // added under their section's heading; headings left with nothing under them go. Rows that match no activity are kept as they are.
+const pcTxt = v => (Math.round((+v || 0) * 10) / 10) + '%';
 function progMainWorks(x, g, axis){
   const L = progLeaves(g); if(!L.length) return 0; let n = 0;
   if(axis){   // AXISWKPJ (client format) keeps its earlier rule: same-name rows only, nothing added or removed
@@ -4421,14 +4422,16 @@ function progMainWorks(x, g, axis){
     const t = find(r); if(t) used.add(t); rowSec.set(r, sec);
     if(!t){ out.push(r); return; }
     if(t.f && r.target !== fd(t.f)){ r.target = fd(t.f); n++; }   // target finish = the programme's finish date
-    const st = String(r.status || '').trim(), std = !st || /^(completed?|in progress|ongoing|on-going|not started)\b/i.test(st), done = /^complet/i.test(st);
-    if(t.pc >= 100){ if(!done){ r.status = 'Completed'; n++; } if(isEmpty(r.start)) r.start = fd(t.s); if(isEmpty(r.finish) && t.f && t.f >= iso(r.start)){ r.finish = fd(t.f); n++; } }
-    else if(t.pc > 0){ if(std && !done && !/^(in progress|ongoing|on-going)/i.test(st)){ r.status = 'In progress'; n++; } if(isEmpty(r.start)){ r.start = fd(t.s); n++; } }
-    else if((!st || /^not started/i.test(st)) && isEmpty(r.start) && isEmpty(r.finish)){ n++; return; }   // not started yet → not listed
+    // status = the activity's % complete in the work programme (user, 12 Dec 2026); a status typed by hand (not a standard word / %) is kept
+    const st = String(r.status || '').trim(), std = !st || /^(completed?|in progress|ongoing|on-going|not started)\b|^\d+(\.\d+)?\s*%$/i.test(st), pcS = pcTxt(t.pc);
+    if(t.pc > 0 && std && st !== pcS){ r.status = pcS; n++; }
+    if(t.pc >= 100){ if(isEmpty(r.start)) r.start = fd(t.s); if(isEmpty(r.finish) && t.f && t.f >= iso(r.start)){ r.finish = fd(t.f); n++; } }
+    else if(t.pc > 0){ if(isEmpty(r.start)){ r.start = fd(t.s); n++; } }
+    else if((!st || /^(not started|0(\.0+)?\s*%)$/i.test(st)) && isEmpty(r.start) && isEmpty(r.finish)){ n++; return; }   // not started yet → not listed
     out.push(r); });
   // started activities that aren't listed yet → under their section's heading (a new heading if there is none)
   L.filter(t => t.pc > 0 && !used.has(t)).forEach(t => {
-    const sc = secOf(t), row = {desc: t.name, start: fd(t.s), target: fd(t.f), finish: t.pc >= 100 ? fd(t.f) : '', status: t.pc >= 100 ? 'Completed' : 'In progress'}; n++;
+    const sc = secOf(t), row = {desc: t.name, start: fd(t.s), target: fd(t.f), finish: t.pc >= 100 ? fd(t.f) : '', status: pcTxt(t.pc)}; n++;
     let hi = sc ? out.indexOf(secRow.get(sc)) : -1;
     if(sc && hi < 0){ const h = {desc: (axis ? '0. ' : '') + String(sc.name).toUpperCase()}; secRow.set(sc, h); rowSec.set(h, sc);
       // keep the programme's order: before the first heading of a later section
@@ -4996,7 +4999,7 @@ function fillFromDailyReports(){
       const o = seen[k] = seen[k] || {first: x.data.date}; o.last = x.data.date; if(!isNaN(pc)){ o.pct = pc; if(pc >= 100 && !o.done) o.done = x.data.date; } }));
     data.mainWorks = data.mainWorks.map(r => { const o = r && seen[norm(r.desc)]; if(!o) return r; nW++;
       const fd = v => T0.coverStyle === 'axis' ? v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(2, 4) : fmtDate(v);
-      return {...r, start: r.start || fd(o.first), finish: o.pct >= 100 ? (r.finish || fd(o.done || o.last)) : r.finish || '', status: o.pct >= 100 ? 'Completed' : 'In progress (' + (o.pct || 0) + '%)'}; });
+      return {...r, start: r.start || fd(o.first), finish: o.pct >= 100 ? (r.finish || fd(o.done || o.last)) : r.finish || '', status: (T0.coverStyle === 'axis' || isAxP(d.projectId)) ? (o.pct >= 100 ? 'Completed' : 'In progress (' + (o.pct || 0) + '%)') : (/^(completed?|in progress|ongoing|on-going|not started)\b|^\d+(\.\d+)?\s*%$|^$/i.test(String(r.status || '').trim()) ? pcTxt(Math.min(100, o.pct || 0)) : r.status)}; });
   }
   // client format: HSE by week of the month — manhours = pax × 8 h, safe workdays = days worked
   if(d.type === 'PR' && T0.coverStyle === 'axis' && axisHseFromGrid(data)){ /* manhours from the manpower grid */ }
@@ -5459,7 +5462,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z112';
+const APP_VER = 'Z113';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
