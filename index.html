@@ -1871,7 +1871,10 @@ const prMwCols = cols => { if(cols.some(c => c.k === 'target')) return cols; con
   cols.forEach(c => { if(c.k === 'finish') out.push({k: 'target', l: 'Target finish date', w: 100, center: 1}, {...c, l: 'Actual finish date'}); else out.push(c); }); return out; };
 const TT = d => { const T = buildType(d.type, fmtOf(d)); const n = (d.signatures || []).filter(Boolean).length;
   if(d.type === 'PR'){ if(T.coverStyle === 'axis' || isAxP(d.projectId)) return T;
-    const T2 = {...T, fields: T.fields.map(f => f.k === 'mainWorks' ? {...f, cols: prMwCols(f.cols)} : f)};
+    const cp = isCpsa(d.projectId), T2 = {...T, fields: T.fields.flatMap(f => f.k === 'mainWorks' ? [{...f, cols: prMwCols(f.cols)}]
+      : cp && f.sec === 'Look-Ahead (Next Period)' ? [{sec: '1 Week Forecast'}, {k:'_fcsync', l:'', t:'draftbtn', act:'cpsafc', btn:'↻ Fill the 1-week forecast from the latest daily report', pdf:false}]
+      : cp && f.k === 'lookahead' ? [{...f, l: '1 Week Forecast', cols: CPSA_COLS, actList: 1, actCol: 'work', fixW: 1, hint: 'Same format as the daily report (CPSA Daily Activity Planning). Filled from the latest daily report\'s plan and the work programme for the 7 days after this period.', def: () => [cpsaRow({})]}]
+      : [f])};
     return n > 1 ? T2 : {...T2, sigs: PR_PREP, noSigImg: true, done: 'Submitted'}; }
   if(d.type === 'EMD') return emdTT(T, d);
   if(d.type === 'DSR' && isCpsa(d.projectId)) return cpsaTT(T);
@@ -1887,14 +1890,14 @@ const EMD_DRIVERS = {k:'drivers', l:'Lorries & drivers', t:'table', num:1, sub:f
 /* ---------- PROTONSCA (CPSA) daily report: "CPSA Daily Activity Planning & Status Update" — today's and tomorrow's planning tables (user, 13 Dec 2026) ---------- */
 const isCpsa = pid => /^PROTONSCA$/i.test((projById(pid) || {}).code || '');
 const CPSA_PIC = 'SDESB: \nPSA-SHE: \nPSA-MS: ';
-const CPSA_COLS = [{k:'loc', l:'Location', ta:1, pw:26}, {k:'work', l:'Activity', ta:1, pw:40}, {k:'hrs', l:'Working hour', w:130, pw:18, center:1}, {k:'due', l:'Deadline', date:1, w:140, pw:19, center:1},
-  {k:'pic', l:'PIC', ta:1, pw:38}, {k:'pct', l:'Status (%)', n:1, w:90, pw:15, suffix:'%', center:1}, {k:'rem', l:'Remarks', ta:1, pw:20}];
+const CPSA_COLS = [{k:'loc', l:'Location', ta:1, pw:23}, {k:'work', l:'Activity', ta:1, pw:34}, {k:'hrs', l:'Working hour', w:130, pw:19, center:1}, {k:'due', l:'Deadline', date:1, w:140, pw:18, center:1},
+  {k:'pic', l:'PIC', ta:1, nl:1, pw:32}, {k:'pct', l:'Status', n:1, w:90, pw:15, suffix:'%', center:1}, {k:'rem', l:'Remarks', ta:1, pw:20}];
 const cpsaRow = (r, hrs) => ({loc: '', work: '', hrs: hrs || '8am – 5pm', due: '', pic: CPSA_PIC, pct: '', rem: '', ...r});
 function cpsaTT(T){
   const f = []; T.fields.forEach(x => {
-    if(x.k === 'works') f.push({...x, l: 'Today planning & status', actList: 1, actCol: 'work', hint: 'One row per activity. Status = % complete. Rows from yesterday\'s "Tomorrow planning" come in by themselves.', cols: CPSA_COLS, def: () => [cpsaRow({})]});
+    if(x.k === 'works') f.push({...x, l: 'Today planning & status', actList: 1, actCol: 'work', fixW: 1, hint: 'One row per activity. Status = % complete. Rows from yesterday\'s "Tomorrow planning" come in by themselves.', cols: CPSA_COLS, def: () => [cpsaRow({})]});
     else if(x.k === 'tomorrow') f.push({k:'planDate', l:'Tomorrow planning — date', t:'date', w:'half', hint:'Next working day (Monday after a Saturday).'},
-      {k:'plan', l:'Tomorrow planning', t:'table', num:1, sub:false, actList:1, actCol:'work', hint:'Starts as a copy of today\'s rows when the report is made — change the PIC, add or remove rows.', cols: CPSA_COLS, def: () => [cpsaRow({})]});
+      {k:'plan', l:'Tomorrow planning', t:'table', num:1, sub:false, actList:1, actCol:'work', fixW:1, hint:'Starts as a copy of today\'s rows when the report is made — change the PIC, add or remove rows.', cols: CPSA_COLS, def: () => [cpsaRow({})]});
     else if(x.k === 'activities') f.push({...x, l: 'Other activities / notes (optional)'});
     else f.push(x); });
   return {...T, fields: f};
@@ -1932,6 +1935,18 @@ async function cpsaShare(d, mode){
     if(navigator.canShare && navigator.canShare({files: [file]})){ try { await navigator.share({files: [file], text: $('#waText')?.value || ''}); return; } catch(e){ if(e && e.name === 'AbortError') return; } } }
   const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = fn; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
   toast(mode === 'share' ? 'Picture saved — attach it in WhatsApp with the text' : 'Picture saved');
+}
+// PROTONSCA progress report: 1-week forecast in the daily report's CPSA format — from the latest daily report (tomorrow planning + unfinished rows), then the work programme
+function cpsaForecast(d){
+  const x = d.data || {}, end = x.to || today(), key = r => (String(r.loc || '') + '|' + String(r.work || '')).toLowerCase().replace(/\s+/g, ' ').trim();
+  const ds = S.docs.filter(o => o.type === 'DSR' && o.projectId === d.projectId && !o.deleted && (o.data?.date || '') <= end).sort((a, b) => String(b.data?.date || '').localeCompare(String(a.data?.date || '')) || (b.seq || 0) - (a.seq || 0));
+  const last = ds[0], out = [], seen = new Set(), add = r => { const k = key(r); if(!String(r.work || '').trim() || seen.has(k)) return; seen.add(k); out.push(cpsaRow({...r}, r.hrs)); };
+  if(last){ const pl = (last.data.plan || []).filter(r => r && String(r.work || '').trim()); (pl.length ? pl : (last.data.works || []).filter(r => numv(r.pct) < 100)).forEach(add); }
+  const g = (projById(d.projectId) || {}).programme;
+  if(g){ const nx0 = addDays(end, 1), nx1 = addDays(end, 7), names = new Set(out.map(r => String(r.work).toLowerCase().trim()));
+    progLeaves(g).filter(t => t.pc < 100 && t.s <= nx1 && t.f >= nx0 && !names.has(String(t.name).toLowerCase().trim())).sort((a, b) => a.s.localeCompare(b.s))
+      .forEach(t => add({work: t.name, due: t.f, pct: String(Math.round((+t.pc || 0) * 10) / 10)})); }
+  return out;
 }
 function emdTT(T, d){
   if(isAxP(d.projectId)) return T;
@@ -3649,7 +3664,7 @@ async function makeDocx(id){
           const lenOf = cc => Math.max(String(cc.l).length * 0.8, ...rows.map(r => Math.min(70, String(r[cc.k] ?? '').length)));
           let wts = [...(f.num ? [15] : []), ...cols.map(cc => cc.day != null ? 6 : (cc.pw || Math.max(17, Math.min(55, lenOf(cc) * (cc.n ? 1.6 : 1.2))))), ...(f.rowTotal ? [13] : [])];
           // same width rules as the PDF: short columns on one line, long text gets the rest
-          if(!dayCols.length && !f.rowTotal){ try { const md = new window.jspdf.jsPDF({unit: 'mm'}), cv = cc => r => cc.date && !isEmpty(r[cc.k]) ? fmtDate(r[cc.k]) : (cc.dp || cc.fmt) && !isEmpty(r[cc.k]) ? fmtN(r[cc.k], cc.dp) : String(r[cc.k] ?? '');
+          if(!dayCols.length && !f.rowTotal && !f.fixW){ try { const md = new window.jspdf.jsPDF({unit: 'mm'}), cv = cc => r => cc.date && !isEmpty(r[cc.k]) ? fmtDate(r[cc.k]) : (cc.dp || cc.fmt) && !isEmpty(r[cc.k]) ? fmtN(r[cc.k], cc.dp) : String(r[cc.k] ?? '');
             const hd = [...(f.num ? [PR_.numLabel(f)] : []), ...cols.map(cc => String(cc.l).toUpperCase())], bd = rows.map(r => [...(f.num ? ['00'] : []), ...cols.map(cc => cv(cc)(r))]);
             const Wp = planWidths(md, hd, bd, 170, 9, 3.2, {headFs: 8.5, fixed: f.num ? {0: 11} : null}); if(Wp) wts = Wp; } catch(e){} }
           const w = widths(wts);
@@ -3819,7 +3834,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 13 Dec 2026 (${APP_VER}) · PROTONSCA daily report: CPSA activity planning table + picture for WhatsApp</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 13 Dec 2026 (${APP_VER}) · PROTONSCA progress report: 1-week forecast in the daily report's CPSA format</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -4433,7 +4448,8 @@ function applyProgramme(d, opts = {}){
   // 1-week forecast: activities not finished that start or carry on in the 7 days after the period
   const nx0 = addDays(x.to, 1), nx1 = addDays(x.to, 7);
   const fc = progLeaves(g).filter(t => t.pc < 100 && t.s <= nx1 && t.f >= nx0 && (t.pc === 0 || t.s >= addDays(x.to, -14))).sort((a, b) => a.s.localeCompare(b.s) || a.name.localeCompare(b.name));
-  if(fc.length){ x.lookahead = fc.map(t => ({desc: t.name, start: axis ? progDMY(t.s) : t.s})); n++; }
+  if(!axis && isCpsa(d.projectId)){ if(opts.force || !(x.lookahead || []).some(r => r && String(r.work || '').trim())){ const fr = cpsaForecast(d); if(fr.length){ x.lookahead = fr; n++; } } }
+  else if(fc.length){ x.lookahead = fc.map(t => ({desc: t.name, start: axis ? progDMY(t.s) : t.s})); n++; }
   // progress summary – main works: status and dates from each activity's % complete
   n += progMainWorks(x, g, axis);
   if(axis) syncAxisScurve(d); else if(syncAxisScurve(d)) n++;   // schedule % for every S-curve date
@@ -4628,6 +4644,8 @@ function newDraft(pid, type){
     if(carry.length) data.works = carry;
     if(isCpsa(pid)){ const lp = last && (last.data.plan || []).filter(r => r && (r.work || r.loc));
       data.works = (lp && lp.length ? lp : (last ? last.data.works.filter(r => r && r.work && numv(r.pct) < 100) : [])).map(r => cpsaRow({...r}, data.hours));
+      if(!data.works.length){ const pr = S.docs.filter(x => x.type === 'PR' && x.projectId === pid && !x.deleted && (x.data?.lookahead || []).some(r => r && r.work)).sort((a, b) => String(b.data?.to || '').localeCompare(String(a.data?.to || '')))[0];
+        if(pr) data.works = pr.data.lookahead.filter(r => r && r.work && numv(r.pct) < 100).map(r => cpsaRow({...r}, data.hours)); }
       if(!data.works.length) data.works = [cpsaRow({}, '')];
       data.plan = data.works.filter(r => numv(r.pct) < 100).map(r => ({...r})); data.planDate = nextWorkDay(data.date || today()); }
   }
@@ -4639,6 +4657,7 @@ function newDraft(pid, type){
       if(new Date(data.from + 'T00:00:00').getDay() === 0) data.from = addDays(data.from, 1); data.to = addDays(data.from, len); }
     else data.to = addDays(data.from, 6);
     data.cutoff = data.to; data.subDate = today(); }
+  if(type === 'PR' && isCpsa(pid) && !(data.lookahead || []).some(r => r && r.work)){ const fr = cpsaForecast({projectId: pid, data}); data.lookahead = fr.length ? fr : [cpsaRow({})]; }
   T.fields.forEach(f => { if(f.t === 'table' && f.cols.some(c => c.calc)) (data[f.k] || []).forEach(r => calcRow(f, r)); });
   if(type === 'PTW'){ const n = new Date(); n.setMinutes(0); const iso = x => x.getFullYear()+'-'+pad2(x.getMonth()+1)+'-'+pad2(x.getDate())+'T'+pad2(x.getHours())+':'+pad2(x.getMinutes()); data.from = iso(n); const u = new Date(n); u.setHours(18,0); if(u <= n) u.setTime(n.getTime() + 8 * 3600000); data.until = iso(u); }
   // registers and monthly reports continue from the last one of this project
@@ -4664,7 +4683,7 @@ function newDraft(pid, type){
       if(Array.isArray(L.issues) && L.issues.some(r => r && (r.issue || r.desc))) data.issues = clone(L.issues);
       if(T.coverStyle === 'axis' && Array.isArray(L.coverPhoto) && L.coverPhoto.length) data.coverPhoto = clone(L.coverPhoto);
       if(T.coverStyle === 'axis'){ if(!/^\d{4}-/.test(String(data.gridFrom || ''))) data.gridFrom = axGridFrom(data); axisHseFromGrid(data); }
-      if(Array.isArray(L.lookahead) && L.lookahead.some(r => r && r.desc)) data.lookahead = clone(L.lookahead);
+      if(Array.isArray(L.lookahead) && L.lookahead.some(r => r && (isCpsa(pid) ? r.work : r.desc))) data.lookahead = clone(L.lookahead);
       if(isEmpty(data.period) || data.period === 'Weekly') data.period = L.period || data.period; }
     if((projById(pid) || {}).programme){ const dd = {projectId: pid, type: 'PR', data, fmt: fmt0}; if(!(data.scurve || []).some(r => r && r.date)) data.scurve = [{}]; applyProgramme(dd); } }
   if(type === 'HRC'){ const p = projById(pid) || {}; if(!data.site) data.site = [p.name, p.location].filter(Boolean).join(', ') || ''; if(!data.location) data.location = p.location || ''; if(data._from) data.revNo = String((parseInt(data.revNo) || 0) + 1); hrcMigrate(data); }
@@ -5520,7 +5539,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z114';
+const APP_VER = 'Z115';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -6085,7 +6104,7 @@ async function makePDF(id, opt){
             return [{content: pt(label), colSpan: head.length, styles: {fillColor: main ? [226, 239, 218] : [242, 242, 242], fontStyle: main ? 'bold' : 'bolditalic'}}]; }
           if(grpOn && isGrp(r)){ gN++; sN = 0; const label = String(r[tc0.k]).trim().replace(/^\d+[.)]\s*/, '');
             return [...(f.num ? [{content: String(gN) + '.', styles: {fillColor: [226, 239, 218], fontStyle: 'bold', halign: 'center'}}] : []), {content: pt(f.num ? label : (/^\d/.test(r[tc0.k]) ? r[tc0.k] : label)), colSpan: cols.length + (f.rowTotal ? 1 : 0), styles: {fillColor: [226, 239, 218], fontStyle: 'bold'}}]; }
-          const out = [...(f.num ? [grpOn ? (f.numItems ? String(++iN) : f.subNum ? (gN ? gN + '.' : '') + (++sN) : '') : String(i + 1)] : []), ...cols.map(cc => cc.date && !isEmpty(r[cc.k]) ? pt(fmtDate(r[cc.k])) : (cc.dp || cc.fmt) && !isEmpty(r[cc.k]) ? fmtN(r[cc.k], cc.dp) : cc.suffix && !isEmpty(r[cc.k]) ? pt(String(r[cc.k]).replace(/%$/, '') + cc.suffix) : pt(cc.n ? r[cc.k] : reflow(r[cc.k])))];
+          const out = [...(f.num ? [grpOn ? (f.numItems ? String(++iN) : f.subNum ? (gN ? gN + '.' : '') + (++sN) : '') : String(i + 1)] : []), ...cols.map(cc => cc.date && !isEmpty(r[cc.k]) ? pt(fmtDate(r[cc.k])) : (cc.dp || cc.fmt) && !isEmpty(r[cc.k]) ? fmtN(r[cc.k], cc.dp) : cc.suffix && !isEmpty(r[cc.k]) ? pt(String(r[cc.k]).replace(/%$/, '') + cc.suffix) : pt(cc.n || cc.nl ? r[cc.k] : reflow(r[cc.k])))];
           if(f.levelColors) cols.forEach((cc, ci) => { if(cc === tc0 || cc.k === 'rem') return; const v = String(r[cc.k] ?? '').trim(), at = ci + (f.num ? 1 : 0);
             if(/^on-?\s?going|in progress/i.test(v)) out[at] = {content: pt(v), styles: {fillColor: [255, 235, 156]}};
             else if(/^\d{1,2}[\/.-]\d{1,2}|complete/i.test(v)) out[at] = {content: pt(v), styles: {fillColor: [198, 239, 206]}}; });
@@ -6131,7 +6150,9 @@ async function makePDF(id, opt){
         if(f.half === 'L') halfTop = y; else if(f.half === 'R' && halfTop != null){ halfEnd = y; y = halfTop; }
         const tOpt = {...base, columnStyles:colStyles, styles:{...base.styles, fontSize: (head.length > 20 ? (HS.CW < 200 ? 5.2 : 5.6) : head.length > 9 ? 6.8 : head.length > 7 ? 7.6 : 8.5) * sc, cellPadding: (head.length > 20 ? (HS.CW < 200 ? 0.5 : 0.8) : head.length > 9 ? 1 : 1.6) * sc * sc}, headStyles:{...base.headStyles, fontSize: (head.length > 20 ? 5.2 : head.length > 9 ? 6.6 : 8.2) * sc}};
         if(f.half) Object.assign(tOpt, {tableWidth: CW / 2 - 1.5, margin: {...base.margin, left: halfX}});
-        if(!dayCols.length && !f.rowTotal && !f.colTotal){ try {
+        if(f.fixW){ const tw = f.half ? CW / 2 - 1.5 : CW, ws = [...(f.num ? [10] : []), ...cols.map(cc => cc.pw || 15)], sum = ws.reduce((a, b) => a + b, 0);
+          ws.forEach((w, i) => { tOpt.columnStyles[i] = {...(tOpt.columnStyles[i] || {}), cellWidth: w * tw / sum}; }); }
+        else if(!dayCols.length && !f.rowTotal && !f.colTotal){ try {
           const cp = tOpt.styles.cellPadding, pd = 2 * (typeof cp === 'number' ? cp : ((cp && cp.left) || 1.6)) + 0.6;
           const W = planWidths(doc, head, [...body, ...(foot || [])], f.half ? CW / 2 - 1.5 : CW, tOpt.styles.fontSize, pd, {headFs: tOpt.headStyles.fontSize, fixed: f.num ? {0: Math.max(9, colStyles[0].cellWidth || 0)} : null});
           if(W) W.forEach((w, i) => { tOpt.columnStyles[i] = {...(tOpt.columnStyles[i] || {}), cellWidth: w}; }); } catch(e){ console.warn('widths', e); } }
@@ -7125,6 +7146,7 @@ document.addEventListener('click', async e => {
     case 'pgsave': programmeSave(el.dataset.p, el); break;
     case 'prword': prPick('.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', prFromWord); break;
     case 'prmpp': prMppForm(); break;
+    case 'cpsafc': if(S.draft){ const fr = cpsaForecast(S.draft); if(!fr.length){ toast('No daily report or work programme activity for the next 7 days yet.', true); break; } S.draft.data.lookahead = fr; rerenderEditorField('lookahead'); toast(`1-week forecast filled — ${fr.length} row(s)`); } break;
     case 'prmppax': prPick('.mpp,.xml,application/vnd.ms-project,text/xml', prFromMPP); break;
     case 'mpcut': { const i = $('#mpCut'); if(i){ i.value = el.dataset.v; mppPreview(); } break; }
     case 'mpgo': prMppApply(el); break;
