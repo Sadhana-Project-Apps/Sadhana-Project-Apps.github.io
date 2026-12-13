@@ -1874,6 +1874,7 @@ const TT = d => { const T = buildType(d.type, fmtOf(d)); const n = (d.signatures
     const T2 = {...T, fields: T.fields.map(f => f.k === 'mainWorks' ? {...f, cols: prMwCols(f.cols)} : f)};
     return n > 1 ? T2 : {...T2, sigs: PR_PREP, noSigImg: true, done: 'Submitted'}; }
   if(d.type === 'EMD') return emdTT(T, d);
+  if(d.type === 'DSR' && isCpsa(d.projectId)) return cpsaTT(T);
   if(d.type !== 'DSR') return T;
   const sigs = d.data?.clientSign === 'Yes' && T.sigs.length < 2 ? [...T.sigs, DSR_CLIENT_SIG] : T.sigs;
   if(n > sigs.length) return {...T, sigs: [...sigs, ...DSR_OLD_SIGS.slice(sigs.length, n)]};
@@ -1883,6 +1884,55 @@ const EMD_ONE = ['vehicle', 'driver', 'driverId'];
 const EMD_DRIVERS = {k:'drivers', l:'Lorries & drivers', t:'table', num:1, sub:false, lorries:1, hint:'One row per lorry — add as many as the vendor sends. Plates used before on this project are suggested; choosing one fills in its driver.',
   cols:[{k:'plate', l:'Lorry plate no.', w:130, center:1, pw:26}, {k:'driver', l:'Driver name', pw:40}, {k:'ic', l:'Driver IC / passport no.', w:150, center:1, pw:30}],
   def: () => [{}]};
+/* ---------- PROTONSCA (CPSA) daily report: "CPSA Daily Activity Planning & Status Update" — today's and tomorrow's planning tables (user, 13 Dec 2026) ---------- */
+const isCpsa = pid => /^PROTONSCA$/i.test((projById(pid) || {}).code || '');
+const CPSA_PIC = 'SDESB: \nPSA-SHE: \nPSA-MS: ';
+const CPSA_COLS = [{k:'loc', l:'Location', ta:1, pw:26}, {k:'work', l:'Activity', ta:1, pw:40}, {k:'hrs', l:'Working hour', w:130, pw:18, center:1}, {k:'due', l:'Deadline', date:1, w:140, pw:19, center:1},
+  {k:'pic', l:'PIC', ta:1, pw:38}, {k:'pct', l:'Status (%)', n:1, w:90, pw:15, suffix:'%', center:1}, {k:'rem', l:'Remarks', ta:1, pw:20}];
+const cpsaRow = (r, hrs) => ({loc: '', work: '', hrs: hrs || '8am – 5pm', due: '', pic: CPSA_PIC, pct: '', rem: '', ...r});
+function cpsaTT(T){
+  const f = []; T.fields.forEach(x => {
+    if(x.k === 'works') f.push({...x, l: 'Today planning & status', actList: 1, actCol: 'work', hint: 'One row per activity. Status = % complete. Rows from yesterday\'s "Tomorrow planning" come in by themselves.', cols: CPSA_COLS, def: () => [cpsaRow({})]});
+    else if(x.k === 'tomorrow') f.push({k:'planDate', l:'Tomorrow planning — date', t:'date', w:'half', hint:'Next working day (Monday after a Saturday).'},
+      {k:'plan', l:'Tomorrow planning', t:'table', num:1, sub:false, actList:1, actCol:'work', hint:'Starts as a copy of today\'s rows when the report is made — change the PIC, add or remove rows.', cols: CPSA_COLS, def: () => [cpsaRow({})]});
+    else if(x.k === 'activities') f.push({...x, l: 'Other activities / notes (optional)'});
+    else f.push(x); });
+  return {...T, fields: f};
+}
+const nextWorkDay = v => { let t = addDays(v, 1); if(new Date(t + 'T00:00:00').getDay() === 0) t = addDays(t, 1); return t; };
+const DAYN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// the table as a picture, in the client's format, for the WhatsApp group
+function cpsaImage(d){
+  const x = d.data || {}, W = 1240, pad = 20, colW = [32, 180, 222, 128, 148, 228, 138, 124], heads = ['No', 'Location', 'Activity', 'Working Hour', 'Deadline', 'PIC', 'Status', 'Remarks'];
+  const cv = document.createElement('canvas'), c = cv.getContext('2d'), F = '"Calibri","Carlito","Segoe UI",Arial,sans-serif';
+  const wrap = (t, w, font) => { c.font = font; const out = []; String(t || '').split('\n').forEach(par => { let line = ''; par.split(/\s+/).forEach(wd => { const tr = line ? line + ' ' + wd : wd; if(c.measureText(tr).width > w && line){ out.push(line); line = wd; } else line = tr; }); out.push(line); }); return out; };
+  const rowsOf = list => (list || []).filter(r => r && (String(r.work || '').trim() || String(r.loc || '').trim()));
+  const cells = (r, i) => [String(i + 1) + '.', r.loc, r.work, r.hrs || x.hours || '', r.due ? dmy(r.due) : '', String(r.pic || '').split('\n').filter(l => l.trim()).join('\n'), isEmpty(r.pct) ? '' : numv(r.pct) + '%', r.rem];
+  const blocks = [[`Today Planning: ${dmy(x.date)} (${DAYN[new Date(x.date + 'T00:00:00').getDay()] || ''})`, rowsOf(x.works)]];
+  const pd = x.planDate || (x.date ? nextWorkDay(x.date) : ''); if(rowsOf(x.plan).length) blocks.push([`Tomorrow, Planning: ${dmy(pd)} (${DAYN[new Date(pd + 'T00:00:00').getDay()] || ''})`, rowsOf(x.plan)]);
+  const body = `15px ${F}`, LH = 19;
+  const layout = blocks.map(([t, rows]) => [t, rows.map((r, i) => { const cs = cells(r, i).map((v, j) => wrap(v, colW[j] - 10, body)); return {cs, h: Math.max(...cs.map(l => l.length)) * LH + 8}; })]);
+  let H = 70; layout.forEach(([, rows]) => { H += 36 + 22 + rows.reduce((a, r) => a + r.h, 0) + 20; }); H += 10;
+  cv.width = W * 2; cv.height = H * 2; c.scale(2, 2); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.textBaseline = 'top';
+  c.fillStyle = '#000'; c.font = `bold 20px ${F}`; const ti = 'CPSA Daily Activity Planning & Status Update', tw = c.measureText(ti).width; c.fillText(ti, (W - tw) / 2, 22); c.fillRect((W - tw) / 2, 45, tw, 1.5);
+  let y = 70; const X0 = pad;
+  layout.forEach(([t, rows]) => { c.font = `bold 16px ${F}`; c.fillStyle = '#000'; c.fillText(t, X0, y + 10); y += 36;
+    let x0 = X0; c.fillStyle = '#1F3864'; c.fillRect(X0, y, colW.reduce((a, b) => a + b, 0), 22); c.fillStyle = '#fff'; c.font = `bold 15px ${F}`;
+    heads.forEach((h, j) => { const w = c.measureText(h).width; c.fillText(h, x0 + (colW[j] - w) / 2, y + 3); x0 += colW[j]; }); y += 22;
+    rows.forEach(r => { let xx = X0; c.font = body; c.fillStyle = '#000';
+      r.cs.forEach((ls, j) => { const ctr = [3, 4, 6].includes(j); ls.forEach((l, k) => { const w = c.measureText(l).width; c.fillText(l, ctr ? xx + (colW[j] - w) / 2 : xx + 5, y + 4 + k * LH); }); xx += colW[j]; });
+      c.strokeStyle = '#000'; c.lineWidth = 1; let gx = X0; c.strokeRect(X0, y, colW.reduce((a, b) => a + b, 0), r.h); colW.slice(0, -1).forEach(w => { gx += w; c.beginPath(); c.moveTo(gx, y); c.lineTo(gx, y + r.h); c.stroke(); }); y += r.h; });
+    c.strokeStyle = '#000'; c.strokeRect(X0, y - rows.reduce((a, r) => a + r.h, 0) - 22, colW.reduce((a, b) => a + b, 0), rows.reduce((a, r) => a + r.h, 0) + 22); y += 20; });
+  return cv;
+}
+async function cpsaShare(d, mode){
+  const cv = cpsaImage(d), blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)), p = projById(d.projectId) || {};
+  const fn = `${p.code || 'CPSA'} Daily Activity Planning ${dmy(d.data?.date).replace(/\//g, '-')}.jpg`;
+  if(mode === 'share'){ const file = new File([blob], fn, {type: 'image/jpeg'});
+    if(navigator.canShare && navigator.canShare({files: [file]})){ try { await navigator.share({files: [file], text: $('#waText')?.value || ''}); return; } catch(e){ if(e && e.name === 'AbortError') return; } } }
+  const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = fn; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  toast(mode === 'share' ? 'Picture saved — attach it in WhatsApp with the text' : 'Picture saved');
+}
 function emdTT(T, d){
   if(isAxP(d.projectId)) return T;
   const x = d.data || {};
@@ -3769,7 +3819,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 12 Dec 2026 (${APP_VER}) · Progress summary status shows % from the work programme</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 13 Dec 2026 (${APP_VER}) · PROTONSCA daily report: CPSA activity planning table + picture for WhatsApp</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -3957,16 +4007,18 @@ function waText(d, opt){
     if(bullets(x.tomorrow).length) L.push('', `*Tomorrow's Plan*`, ...bullets(x.tomorrow));
     if(bullets(x.issues).length) L.push('', `*Issues / Delays*`, ...bullets(x.issues));
     return L.join('\n').replace(/\n{3,}/g, '\n\n'); }
-  L.push('', `*Today's Activity*`);
+  const cp = isCpsa(d.projectId);
+  if(cp){ if(bullets(x.activities).length) L.push('', `*Other Activities*`, ...bullets(x.activities)); }
+  else { L.push('', `*Today's Activity*`);
   if(x.hours) L.push(x.hours);
-  L.push('');
-  (x.works || []).filter(r => r && r.work).forEach(r => { const pc = numv(r.pct); L.push(`• ${r.work}` + (!isEmpty(r.pct) ? ` — *${pc}%*` : '')); });
-  L.push(...bullets(x.activities));
+  L.push(''); }
+  if(!cp) (x.works || []).filter(r => r && r.work).forEach(r => { const pc = numv(r.pct); L.push(`• ${r.work}` + (!isEmpty(r.pct) ? ` — *${pc}%*` : '')); });
+  if(!cp) L.push(...bullets(x.activities));
   if(opt.mp){ const mp = (x.manpower || []).filter(r => r && numv(r.qty) > 0), tot = mp.reduce((a, r) => a + numv(r.qty), 0);
     if(tot){ L.push('', `*Manpower: ${tot} pax*`); mp.forEach(r => L.push(`   ${r.trade} – ${numv(r.qty)}`)); } }
   if(opt.mc){ const mc = (x.machinery || []).filter(r => r && numv(r.qty) > 0);
     if(mc.length){ L.push('', `*Machinery:*`); mc.forEach(r => L.push(`   ${r.item} – ${numv(r.qty)}`)); } }
-  if(bullets(x.tomorrow).length) L.push('', `*Tomorrow's Plan*`, ...bullets(x.tomorrow));
+  if(!cp && bullets(x.tomorrow).length) L.push('', `*Tomorrow's Plan*`, ...bullets(x.tomorrow));
   if(bullets(x.issues).length) L.push('', `*Issues / Delays*`, ...bullets(x.issues));
   return L.join('\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -3979,8 +4031,10 @@ function waForm(id, draft){
   showModal(`<div class="box"><div class="mh"><h3>💬 WhatsApp update</h3></div><div class="mb">${miss}
     <p class="small muted" style="margin-top:0">Made from this daily report. You can still edit it below. Add your site photos in WhatsApp as usual.</p>
     <div class="row" style="gap:18px;flex-wrap:wrap;margin:0 0 10px">${[['waMp', 'mp', 'Include manpower'], ['waMc', 'mc', 'Include machinery']].map(([i, k, l]) => `<label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-weight:600;font-size:14px;color:inherit;margin:0"><input type="checkbox" id="${i}" ${o[k] ? 'checked' : ''} style="width:20px;height:20px">${l}</label>`).join('')}</div>
+    ${isCpsa(d.projectId) ? `<div class="fld" style="margin:0 0 10px"><label>Daily activity planning (picture for the group)</label><img id="cpsaImg" alt="" style="display:block;width:100%;border:1px solid var(--line);border-radius:6px;background:#fff"><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn pri" data-act="cpsashare" style="background:#25D366;border-color:#25D366">📷 Share picture + text</button><button class="btn" data-act="cpsasave">⤓ Save picture</button></div></div>` : ''}
     <textarea id="waText" style="width:100%;min-height:320px;font:14px/1.45 system-ui,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px">${esc(waText(d))}</textarea>
   </div><div class="mf"><button class="btn ghost" data-act="closemodal">Close</button><button class="btn" data-act="wacopy">📋 Copy</button><button class="btn pri" data-act="wasend" style="background:#25D366;border-color:#25D366">Send to WhatsApp</button></div></div>`);
+  if(isCpsa(d.projectId)) try { const im = $('#cpsaImg'); if(im) im.src = cpsaImage(d).toDataURL('image/jpeg', 0.9); } catch(e){ console.warn(e); }
 }
 function salvageSummary(data){
   const cats = [['Re-use','reuse'],['Recycle – scrap','scrap'],['Recycle – wood','wood'],['Dispose','dispose']];
@@ -4572,6 +4626,10 @@ function newDraft(pid, type){
     const last = S.docs.filter(x => x.type === 'DSR' && x.projectId === pid && (x.data?.works || []).length).sort((a, b) => String(b.data?.date || '').localeCompare(String(a.data?.date || '')) || (b.seq || 0) - (a.seq || 0))[0];
     const carry = last ? last.data.works.filter(r => r && r.work && numv(r.pct) < 100).map(r => ({work: r.work, pct: r.pct || ''})) : [];
     if(carry.length) data.works = carry;
+    if(isCpsa(pid)){ const lp = last && (last.data.plan || []).filter(r => r && (r.work || r.loc));
+      data.works = (lp && lp.length ? lp : (last ? last.data.works.filter(r => r && r.work && numv(r.pct) < 100) : [])).map(r => cpsaRow({...r}, data.hours));
+      if(!data.works.length) data.works = [cpsaRow({}, '')];
+      data.plan = data.works.filter(r => numv(r.pct) < 100).map(r => ({...r})); data.planDate = nextWorkDay(data.date || today()); }
   }
   if(type === 'PR' && T.gridMonth) data.gridFrom = '1';   // set to a date once the period is known (below)
   if(type === 'PR'){ if(!data.from){ const t = new Date(); t.setDate(t.getDate()-6); data.from = t.getFullYear()+'-'+pad2(t.getMonth()+1)+'-'+pad2(t.getDate()); }
@@ -4822,7 +4880,7 @@ function fieldInput(f, v){
       const foot = sk.length ? `<tfoot><tr class="ft">${fcols.map((c, ci) => sk.includes(c.k) ? `<td data-l="${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)} total"><b data-ft="${f.k}" data-col="${c.k}">${fmtN(sumOf(rows, c.k), c.dp)}</b></td>` : ci === 0 ? '<td><b>TOTAL</b></td>' : '<td></td>').join('')}${f.rowTotal ? `<td data-l="Grand total"><b data-ft="${f.k}" data-col="_all">${rows.reduce((a, r) => a + dayC.reduce((s2, c) => s2 + numv(r && r[c.k]), 0), 0)}</b></td>` : ''}<td></td></tr></tfoot>` : '';
       if(f.marks){ const di = S.draft?.data?.from ? dDiff(today(), S.draft.data.from) : -1; if(di >= 0 && di < fcols.filter(c => c.day != null).length) S._dayok = di; else S._dayok = null; }
       return `${f.marks && S._dayok != null ? `<div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="dayok" data-k="${f.k}">✓ Today (${esc(dayLabel(S.draft.data.from, S._dayok))}) all OK</button><span class="small muted">Then change any item that is not OK to X.</span></div>` : ''}${f.check ? `<div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="allyes" data-k="${f.k}">✓ Mark all unanswered as ${f.ok || 'Yes'}</button><span class="small muted">${chkCount(rows, f)}</span></div>` : ''}<div class="ftbl ${f.pair ? 'pair ' : ''}${(fcols.length <= 3 || (fcols.length === 4 && !f.check)) && !fcols.some(c => c.ta) && !f.lorries ? 'compact' + (fcols.length === 4 ? ' c4' : '') : ''}" style="--n:${fcols.length - 1 + (f.rowTotal ? 1 : 0)}"><table><thead><tr>${fcols.map(c=>`<th style="${c.w?'width:'+c.w+'px':''}">${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)}</th>`).join('')}${f.rowTotal ? '<th>Total</th>' : ''}<th></th></tr></thead><tbody>
-        ${rows.map((r,i)=> r && r._g ? `<tr class="tgrp ${String(r[fcols[0].k] || '') === String(r[fcols[0].k] || '').toUpperCase() ? 'main' : ''}"><td colspan="${fcols.length + (f.rowTotal ? 1 : 0)}">${f.groups ? `<input class="tgin" data-tbl="${f.k}" data-row="${i}" data-col="${fcols[0].k}" value="${esc(r[fcols[0].k] || '')}">` : esc(r[fcols[0].k] || '')}</td><td>${f.groups ? `<button class="del" data-act="delrow" data-k="${f.k}" data-i="${i}" title="Remove heading">×</button>` : ''}</td></tr>` : `<tr class="${f.check && r?.ans === (f.bad || 'No') ? 'tno' : ''}">${fcols.map(c=>`<td data-l="${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)}">${c.o ? `<select class="tsel" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}"><option value=""></option>${c.o.map(o=>`<option ${o===r?.[c.k]?'selected':''}>${esc(o)}</option>`).join('')}</select>` : (c.mul || c.calc) ? `<input readonly tabindex="-1" style="background:#f4f2ec!important;font-weight:600" title="Calculated automatically" data-calc="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">` : c.ta ? `<textarea class="tta" rows="${Math.min(8, Math.max(2, String(r?.[c.k] ?? '').split('\n').length))}" placeholder="${esc(c.l)}" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}">${esc(r?.[c.k])}</textarea>` : `<input ${c.n?'inputmode="decimal"':''}${c.time ? ' type="time"' : c.date ? ' type="date"' : ''} placeholder="${c.n ? '0' : c === fcols[0] ? (f.people ? 'Type or pick a name' : 'Type here') : esc(c.l)}"${f.people && (c.k === 'name' || c.k === 'company') ? ` list="ppl_${f.k}_${c.k}" autocomplete="off"` : ''}${f.actList && c.k === f.cols[0].k ? ` list="act_${f.k}" autocomplete="off"` : ''}${f.lorries && (c.k === 'plate' || c.k === 'driver') ? ` list="lor_${f.k}_${c.k}" autocomplete="off"` : ''} data-tbl="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">`}</td>`).join('')}${f.rowTotal ? `<td data-l="Total" style="text-align:center"><b data-rt="${f.k}" data-row="${i}">${dayC.reduce((a, c) => a + numv(r && r[c.k]), 0)}</b></td>` : ''}<td class="x"><button class="xbtn" title="Remove row" data-act="delrow" data-k="${f.k}" data-i="${i}">×</button></td></tr>`).join('')}
+        ${rows.map((r,i)=> r && r._g ? `<tr class="tgrp ${String(r[fcols[0].k] || '') === String(r[fcols[0].k] || '').toUpperCase() ? 'main' : ''}"><td colspan="${fcols.length + (f.rowTotal ? 1 : 0)}">${f.groups ? `<input class="tgin" data-tbl="${f.k}" data-row="${i}" data-col="${fcols[0].k}" value="${esc(r[fcols[0].k] || '')}">` : esc(r[fcols[0].k] || '')}</td><td>${f.groups ? `<button class="del" data-act="delrow" data-k="${f.k}" data-i="${i}" title="Remove heading">×</button>` : ''}</td></tr>` : `<tr class="${f.check && r?.ans === (f.bad || 'No') ? 'tno' : ''}">${fcols.map(c=>`<td data-l="${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)}">${c.o ? `<select class="tsel" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}"><option value=""></option>${c.o.map(o=>`<option ${o===r?.[c.k]?'selected':''}>${esc(o)}</option>`).join('')}</select>` : (c.mul || c.calc) ? `<input readonly tabindex="-1" style="background:#f4f2ec!important;font-weight:600" title="Calculated automatically" data-calc="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">` : c.ta ? `<textarea class="tta" rows="${Math.min(8, Math.max(2, String(r?.[c.k] ?? '').split('\n').length))}" placeholder="${esc(c.l)}" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}">${esc(r?.[c.k])}</textarea>` : `<input ${c.n?'inputmode="decimal"':''}${c.time ? ' type="time"' : c.date ? ' type="date"' : ''} placeholder="${c.n ? '0' : c === fcols[0] ? (f.people ? 'Type or pick a name' : 'Type here') : esc(c.l)}"${f.people && (c.k === 'name' || c.k === 'company') ? ` list="ppl_${f.k}_${c.k}" autocomplete="off"` : ''}${f.actList && c.k === (f.actCol || f.cols[0].k) ? ` list="act_${f.k}" autocomplete="off"` : ''}${f.lorries && (c.k === 'plate' || c.k === 'driver') ? ` list="lor_${f.k}_${c.k}" autocomplete="off"` : ''} data-tbl="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">`}</td>`).join('')}${f.rowTotal ? `<td data-l="Total" style="text-align:center"><b data-rt="${f.k}" data-row="${i}">${dayC.reduce((a, c) => a + numv(r && r[c.k]), 0)}</b></td>` : ''}<td class="x"><button class="xbtn" title="Remove row" data-act="delrow" data-k="${f.k}" data-i="${i}">×</button></td></tr>`).join('')}
       </tbody>${foot}</table><button class="addrow" data-act="addrow" data-k="${f.k}">+ Add row</button>${f.actList ? actDatalist(f.k) : ''}${f.lorries ? lorDatalists(f.k) : ''}${f.people ? `<button class="addrow" data-act="pplpick" data-k="${f.k}" style="margin-left:6px">👥 Choose people</button>${pplDatalists(f.k)}` : ''}${f.groups ? `<button class="addrow" data-act="addgrp" data-k="${f.k}" style="margin-left:6px">+ Add ${f.k === 'rows' && S.draft?.type === 'EAIA' ? 'activity' : 'heading'}</button>` : ''}</div>`;
     }
     case 'photos': {
@@ -5462,7 +5520,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z113';
+const APP_VER = 'Z114';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -7185,6 +7243,7 @@ document.addEventListener('click', async e => {
     case 'isoyear': { const v = el.dataset.y; if(v === '12m'){ $('#isoFrom').value = addDays(today(), -365); $('#isoTo').value = today(); } else { $('#isoFrom').value = v + '-01-01'; $('#isoTo').value = v + '-12-31'; } break; }
     case 'wa': waForm(id); break;
     case 'wadraft': if(S.draft) waForm(null, S.draft); break;
+    case 'cpsashare': case 'cpsasave': if(S.waDoc) await cpsaShare(S.waDoc, a === 'cpsashare' ? 'share' : 'save'); break;
     case 'wacopy': { const tx = $('#waText').value; try { await navigator.clipboard.writeText(tx); } catch(e){ $('#waText').select(); document.execCommand('copy'); } toast('Copied — paste it in the WhatsApp group'); break; }
     case 'wasend': { const tx = $('#waText').value; if(navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)){ try { await navigator.share({text: tx}); } catch(e){} } else window.open('https://wa.me/?text=' + encodeURIComponent(tx), '_blank', 'noopener'); break; }
     case 'scraprep': scrapReportForm(el.dataset.p); break;
