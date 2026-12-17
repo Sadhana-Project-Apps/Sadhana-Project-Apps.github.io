@@ -1888,7 +1888,7 @@ const EMD_DRIVERS = {k:'drivers', l:'Lorries & drivers', t:'table', num:1, sub:f
   cols:[{k:'plate', l:'Lorry plate no.', w:130, center:1, pw:26}, {k:'driver', l:'Driver name', pw:40}, {k:'ic', l:'Driver IC / passport no.', w:150, center:1, pw:30}],
   def: () => [{}]};
 /* ---------- PROTONSCA (CPSA) daily report: "CPSA Daily Activity Planning & Status Update" — today's and tomorrow's planning tables (user, 13 Dec 2026) ---------- */
-const isCpsa = pid => /^PROTONSCA$/i.test((projById(pid) || {}).code || '');
+const isCpsa = pid => { const p = projById(pid) || {}; return [p.code, p.nick].some(v => /^\s*PROTON[\s_-]*(SCA|CSA)\s*$/i.test(v || '')); };   // code or WhatsApp nickname, either spelling
 const CPSA_PIC = 'SDESB: \nPSA-SHE: \nPSA-MS: ';
 const CPSA_COLS = [{k:'loc', l:'Location', ta:1, pw:23}, {k:'work', l:'Activity', ta:1, pw:34}, {k:'hrs', l:'Working hour', w:130, pw:19, center:1}, {k:'due', l:'Deadline', date:1, w:140, pw:18, center:1},
   {k:'pic', l:'PIC', ta:1, nl:1, pw:32}, {k:'pct', l:'Status', n:1, w:90, pw:15, suffix:'%', center:1}, {k:'rem', l:'Remarks', ta:1, pw:20}];
@@ -3841,7 +3841,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 17 Dec 2026 (${APP_VER}) · PROTONSCA daily report: picture on the report page — share, copy or download</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 17 Dec 2026 (${APP_VER}) · PROTONSCA / PROTONCSA daily report: CPSA picture — share, copy or download</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5549,7 +5549,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z117';
+const APP_VER = 'Z118';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
