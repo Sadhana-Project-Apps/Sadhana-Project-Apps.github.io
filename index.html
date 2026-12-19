@@ -1217,7 +1217,8 @@ const TYPES = {
       {role:'Requested by', hint:'Sadhana'},
       {role:'Replied by', hint:'Consultant / Client', needsResponse:1, wait:'Pending reply'}
     ],
-    done: 'Closed',
+    done: 'Closed', respAlways: 1, linkReply: 1, syncReplies: 'enquiries',
+    respOk: x => !isEmpty(x.response) || (x.replies || []).some(r => r && !isEmpty(r.a)),
     title: d => d.subject || 'RFI',
     dateField: 'issued',
     fields: [
@@ -1235,10 +1236,45 @@ const TYPES = {
       {k:'discipline', l:'Discipline', t:'select', o:['Structural','Civil','Architectural','M&E / Services','Safety / Authority','Contractual','Others'], w:'half', def:'Structural'},
       {k:'impact', l:'Potential impact', t:'select', o:['None','Time','Cost','Time & cost','Safety'], w:'half', def:'None'},
       {sec:'Reply', phase:'response'},
-      {k:'response', l:'Reply', t:'textarea', phase:'response', req:1},
+      {k:'replies', l:'Reply to each enquiry', t:'table', num:1, sub:false, phase:'response', minRowH:14, noAdd:1, fixW:1, cols:[{k:'q', l:'Enquiry', ro:1, pw:45}, {k:'a', l:'Reply / comment', ta:1, pw:55}]},
+      {k:'response', l:'Other comments', t:'textarea', phase:'response', hint:'Anything not covered by the replies above.'},
       {k:'respDate', l:'Reply date', t:'date', phase:'response', w:'half', def: () => today()},
       {k:'replyDays', l:'Days taken to reply', t:'auto', phase:'response', w:'half', calc: x => x.issued && x.respDate ? (n => n < 0 ? 'Reply date is before the RFI date' : n + ' day' + (n === 1 ? '' : 's') + (x.requiredBy ? (dayDiff(x.requiredBy, x.respDate) > 0 ? ` — ${dayDiff(x.requiredBy, x.respDate)} day(s) late` : ' — on time') : ''))(dayDiff(x.issued, x.respDate)) : ''},
       {k:'respAction', l:'Attachment', t:'select', phase:'response', o:['No','Yes'], w:'half', def:'No'}
+    ]
+  },
+  RFIN: {
+    name: 'Request for Inspection', code: 'RFIN', blurb: 'Ask the consultant / client to inspect work — they reply and sign',
+    onlyProj: p => !/^AXISWKP/i.test(p.code || ''),
+    sigs: [
+      {role:'Requested by', hint:'Sadhana'},
+      {role:'Inspected / replied by', hint:'Consultant / Client', needsResponse:1, wait:'Pending inspection'}
+    ],
+    done: 'Closed', respAlways: 1, linkReply: 1, syncReplies: 'items',
+    respOk: x => !isEmpty(x.result) || !isEmpty(x.response) || (x.replies || []).some(r => r && !isEmpty(r.a)),
+    title: d => d.subject || 'Request for Inspection',
+    dateField: 'issued',
+    fields: [
+      {sec:'Addressed to'},
+      {k:'issued', l:'Date', t:'date', req:1, w:'half', def: () => today()},
+      {k:'refNo', l:'Client reference no. (optional)', t:'text', w:'half'},
+      {k:'to', l:'To', t:'textarea', req:1, ph:'One company per line'},
+      {k:'copied', l:'Copied to', t:'textarea', ph:'One company per line'},
+      {k:'attn', l:'Attention', t:'text'},
+      {k:'reference', l:'Drawing no. / method statement ref.', t:'text', w:'half'},
+      {k:'requiredBy', l:'Inspection required on', t:'date', w:'half', def: () => addDays(today(), 1)},
+      {k:'reqTime', l:'Time', t:'text', w:'half', ph:'e.g. 10:00am'},
+      {sec:'Inspection details'},
+      {k:'subject', l:'Work to be inspected', t:'text', req:1, ph:'e.g. Hacking of RC slab at Zone 1A — ready for inspection'},
+      {k:'location', l:'Location', t:'text', w:'half'},
+      {k:'discipline', l:'Discipline', t:'select', o:['Structural','Civil','Architectural','M&E / Services','Safety / Authority','Environmental','Others'], w:'half', def:'Structural'},
+      {k:'items', l:'Items to inspect', t:'table', num:1, sub:false, req:1, cols:[{k:'q', l:'Item / description'}, {k:'loc', l:'Location / grid', pw:30}], def: () => [{},{}]},
+      {k:'photos', l:'Photos (optional)', t:'photos', opt:1},
+      {sec:'Inspection reply', phase:'response'},
+      {k:'replies', l:'Comment on each item', t:'table', num:1, sub:false, phase:'response', minRowH:14, noAdd:1, fixW:1, cols:[{k:'q', l:'Item', ro:1, pw:45}, {k:'a', l:'Comment / result', ta:1, pw:55}]},
+      {k:'result', l:'Inspection result', t:'select', phase:'response', o:['', 'Approved', 'Approved with comments', 'Not approved — re-inspect'], w:'half'},
+      {k:'respDate', l:'Inspection date', t:'date', phase:'response', w:'half', def: () => today()},
+      {k:'response', l:'Other comments', t:'textarea', phase:'response'}
     ]
   },
   TR: {
@@ -2638,7 +2674,7 @@ async function makeDOFromClaim(id){
 /* ---------- PROJECT ---------- */
 // three folders for the documents of each project
 const DOC_CATS = [
-  {k:'OPS', name:'Operation', icon:'🏗', types:['DSR','PR','MOM','MM','RFI','TR','LTR','PDH','IAH','EMD']},
+  {k:'OPS', name:'Operation', icon:'🏗', types:['DSR','PR','MOM','MM','RFI','RFIN','TR','LTR','PDH','IAH','EMD']},
   {k:'SHE', name:'Safety & Health', icon:'🦺', types:['TBT','HIA','HRC','WLK','PTM','PWH','PLW','PCS','PEX','LPL','PTW','INR','IIR','HDA','PPE','FAB','FEX','LGR']},
   {k:'ENV', name:'Environmental', icon:'🌿', types:['SW','NMC','POG','SWI','SLW','SPK','BMP','EAIA','ERO','EMR','ENM']},
   {k:'EQP', name:'Equipment & Tools', icon:'🔧', types:['EXD','EXI','CRD','MCI','FLD','FLI','SKD','SKI','BPD','BPI','CPD','CPI','GEN','ACI','AWM','OAC','PGR','HBR','DRL','LAD','BHI','ETI']},
@@ -2682,7 +2718,7 @@ const ISO_MAP = {
   MM:  {'9001':'7.1 Resources (manpower & machinery)'},
   SW:  {'14001':'8.1 Operational control – waste management', '9001':'9.1 Monitoring & measurement'},
   SSO: {'14001':'8.1 Operational control – scrap & recycling', '9001':'8.5.3 Property belonging to customers'},
-  RFI: {'9001':'8.2.1 Customer communication'},
+  RFI: {'9001':'8.2.1 Customer communication'}, RFIN: {'9001':'8.6 Release of products and services'},
   TR:  {'9001':'7.5 Documented information'},
   LTR: {'9001':'8.2.1 Customer communication'},
   PDH: {'9001':'8.5.3 Property belonging to customers', '45001':'6.1.2 Hazard identification & risk assessment'},
@@ -3347,7 +3383,7 @@ async function readWordBlocks(zip){
 function guessType(blocks){
   const top = blocks.filter(b => b.k !== 't' && b.t).slice(0, 15).map(b => b.t.toUpperCase()).join(' | ');
   const rules = [['PR', /PROGRESS REPORT/], ['DSR', /DAILY (SITE )?REPORT|SITE DIARY|DAILY REPORT/], ['MM', /MANPOWER\s*&\s*MACHINERY/], ['SW', /SALVAGE\s*&\s*WASTE|WASTE MANAGEMENT/], ['SSO', /SCRAP/],
-    ['RFI', /REQUEST FOR INFORMATION|\bRFI\b/], ['TR', /TRANSMITTAL/], ['PDH', /PRE-?DEMOLITION/], ['IAH', /HANDOVER/], ['EMD', /EQUIPMENT MOVEMENT|DECLARATION/], ['TBT', /TOOLBOX/], ['HIA', /INDUCTION/], ['PWH', /WORKING AT HEIGHT/], ['PLW', /LIFTING WORK/], ['PEX', /PERMIT.*EXCAVATION/], ['PCS', /CONFINED SPACE ENTRY/], ['HRC', /HIRARC|HAZARD IDENTIFICATION/], ['PTM', /PERMIT TO WORK/]];
+    ['RFIN', /REQUEST FOR INSPECTION/], ['RFI', /REQUEST FOR INFORMATION|\bRFI\b/], ['TR', /TRANSMITTAL/], ['PDH', /PRE-?DEMOLITION/], ['IAH', /HANDOVER/], ['EMD', /EQUIPMENT MOVEMENT|DECLARATION/], ['TBT', /TOOLBOX/], ['HIA', /INDUCTION/], ['PWH', /WORKING AT HEIGHT/], ['PLW', /LIFTING WORK/], ['PEX', /PERMIT.*EXCAVATION/], ['PCS', /CONFINED SPACE ENTRY/], ['HRC', /HIRARC|HAZARD IDENTIFICATION/], ['PTM', /PERMIT TO WORK/]];
   const r = rules.find(([k, re]) => re.test(top)); return r ? r[0] : '';
 }
 async function smartImport(file, pid, forced){
@@ -3641,7 +3677,7 @@ async function makeDocx(id){
         if(data.from && data.to) body.push(P('Period: ' + fmtDate(data.from) + ' – ' + fmtDate(data.to), {size: 20, align: AlignmentType.CENTER, after: 160}));
         body.push(kvTable([['PROJECT', p.name || ''], ['DOC NO.', d.number], ['CLIENT', p.client || '-'], ['DATE', fmtDate(docDate(d))], ['LOCATION', p.location || '-'], ['CONTRACT NO.', p.contractNo || '-'], ...(data._subcon ? [['SUBCON', data._subcon], ['PREPARED BY', data._subconBy || '-']] : [])]));
       }
-      const showResp = st.next === -1 || (st.next >= 0 && T.sigs[st.next].needsResponse) || T.fields.some(f => f.phase === 'response' && !isEmpty(data[f.k]));
+      const showResp = !!T.respAlways || st.next === -1 || (st.next >= 0 && T.sigs[st.next].needsResponse) || T.fields.some(f => f.phase === 'response' && !isEmpty(data[f.k]));
       const hasC = f => { const v = data[f.k]; if(f.t === 'table' && f.nil) return true; if(f.t === 'table') return (v || []).some(r => r && f.cols.some((cc, i) => (f.keepRows ? i > 0 : true) && !isEmpty(r[cc.k]))); if(f.t === 'photos') return (v || []).length > 0; return f.t === 'calc' || f.t === 'auto' || !isEmpty(v); };
       const PR_ = printRules(T, d, p); let curSec = '';
       let kv = [], skip = false;
@@ -3843,7 +3879,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 17 Dec 2026 (${APP_VER}) · Daily report: no Hours column for machinery</div>
+  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 19 Dec 2026 (${APP_VER}) · RFI & new Request for Inspection: reply / comment inside the form (also through the WhatsApp link)</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -3883,7 +3919,9 @@ function headGroupRows(f, labels){
 function cleanRows(f, rows){ return (rows||[]).filter(r => f.cols.some(c => !isEmpty(r?.[c.k]))); }
 // fill in calculated columns (e.g. value = weight x rate)
 function autoValue(f, d){ try { return f.calc(d.data || {}, d, projById(d.projectId) || {}) ?? ''; } catch(e){ return ''; } }
-function withAutos(d){ const T = TT(d), out = {...(d.data || {})}; T.fields.forEach(f => { if(f.t === 'auto') out[f.k] = autoValue(f, {...d, data: out}); }); return out; }
+function syncReplies(T, x){ const src = T.syncReplies; if(!src) return x.replies; const old = x.replies || [];
+  return (x[src] || []).filter(r => r && !isEmpty(r.q)).map((r, i) => ({q: String(r.q) + (r.loc ? ' — ' + r.loc : ''), a: (old.find(o => o && o.q && o.q.split(' — ')[0] === String(r.q)) || old[i] || {}).a || ''})); }
+function withAutos(d){ const T = TT(d), out = {...(d.data || {})}; if(T.syncReplies && !(out.replies || []).some(r => r && r.q)) out.replies = syncReplies(T, out); T.fields.forEach(f => { if(f.t === 'auto') out[f.k] = autoValue(f, {...d, data: out}); }); return out; }
 // recompute every automatic value in the open form
 function refreshAutos(){
   const d = S.draft; if(!d) return; const T = TT(d);
@@ -4069,7 +4107,7 @@ function docBodyHTML(d){
   if(TT(d).letter) return letterHTML(d);
   const T = TT(d), data = withAutos(d);
   const st = statusOf(d);
-  const showResp = st.next === -1 || (st.next >= 0 && T.sigs[st.next].needsResponse) || T.fields.some(f => f.phase==='response' && !isEmpty(data[f.k]));
+  const showResp = !!T.respAlways || st.next === -1 || (st.next >= 0 && T.sigs[st.next].needsResponse) || T.fields.some(f => f.phase==='response' && !isEmpty(data[f.k]));
   let out = '', kv = [];
   const flushKV = () => { if(kv.length){ out += `<div class="kv">${kv.join('')}${kv.length%2?'<div></div>':''}</div>`; kv = []; } };
   let secOpen = false;
@@ -4250,7 +4288,7 @@ function docView(id){
   if(!d) return `<div class="card empty">Document not found — it may have been deleted. <button class="btn sm" data-act="nav" data-v="home">Back</button></div>`;
   const T = TT(d), p = projById(d.projectId) || {}, st = statusOf(d), sigs = d.signatures || [];
   const needResp = st.next >= 0 && T.sigs[st.next].needsResponse;
-  const respFilled = T.fields.filter(f => f.phase==='response' && f.req).every(f => !isEmpty(d.data?.[f.k]));
+  const respFilled = T.respOk ? T.respOk(d.data || {}) : T.fields.filter(f => f.phase==='response' && f.req).every(f => !isEmpty(d.data?.[f.k]));
   const cols = Math.min(T.sigs.length, 4);
   const usePv = !isAxP(d.projectId);   // the preview is the published PDF itself (AXISWKPJ keeps its earlier screen)
   const sigHTML = T.sigs.map((s,i) => {
@@ -4293,7 +4331,7 @@ function docView(id){
         ${st.next>0 && S.canWrite && !(S.isSub && d.type === 'PR') && !(needResp && !respFilled) ? `<button class="btn pri" data-act="sign" data-id="${esc(d.id)}" data-i="${st.next}">✍ Sign as ${esc(T.sigs[st.next].role.toLowerCase())}</button>`:''}
         ${d.paper && (d.paper.fileIds || []).length ? `<button class="btn pri" data-act="papershow" data-id="${esc(d.id)}">📄 Signed copy (hardcopy)</button>` : ''}
         <button class="btn dark" data-act="pdf" data-id="${esc(d.id)}">⤓ Download PDF${d.paper ? ' (unsigned)' : ''}</button>
-        ${st.next > 0 && !isAxP(d.projectId) && !T.noSigImg && S.canWrite && !S.isSub && !(needResp && !respFilled) ? `<button class="btn" data-act="sharesign" data-id="${esc(d.id)}" style="border-color:#25D366">🔗 Send to client to sign (WhatsApp)</button><div class="small" id="shareList" data-doc="${esc(d.id)}"></div>${(() => { setTimeout(() => shareListFill(d.id), 0); return ''; })()}` : ''}
+        ${st.next > 0 && !isAxP(d.projectId) && !T.noSigImg && S.canWrite && !S.isSub && !(needResp && !respFilled && !T.linkReply) ? `<button class="btn" data-act="sharesign" data-id="${esc(d.id)}" style="border-color:#25D366">🔗 Send to client to sign (WhatsApp)</button><div class="small" id="shareList" data-doc="${esc(d.id)}"></div>${(() => { setTimeout(() => shareListFill(d.id), 0); return ''; })()}` : ''}
         ${!d.paper && st.next !== -1 && S.canWrite && !S.isSub ? `<button class="btn" data-act="paperup" data-id="${esc(d.id)}">📄 Signed on paper? Upload the signed copy</button>` : ''}
         ${T.paperForm ? '' : `<button class="btn" data-act="docx" data-id="${esc(d.id)}" title="Word copy you can edit">⤓ Word</button>`}
         ${st.next !== 0 && !isAxP(d.projectId) && S.canWrite && !S.isDev && !S.isSub ? `<button class="btn" data-act="subup" data-id="${esc(d.id)}" title="The Word file as it was finally sent">⇪ ${d.asSub ? 'Upload a newer final copy' : 'Upload the final copy (as sent)'}</button>` : ''}
@@ -4642,7 +4680,7 @@ function newDraft(pid, type){
   if(type === 'PC'){ data.claimNo = String(prevOf('PC').filter(x => x.data?.kind !== 'Final progress claim').length + 1); }
   { const p = projById(pid) || {}, lines2 = t => String(t || '').split(/\s*,\s*(?=\d{5}|[A-Z][a-z]+\s*$)/).join(',\n');
     if(type === 'TR'){ data.to = p.client || ''; data.toAddress = p.clientAddress || ''; data.attn = p.clientAttn || ''; data.projectRef = [p.name, p.contractNo || p.clientRef].filter(Boolean).join(' — '); }
-    if(type === 'RFI'){ data.to = [p.client, p.consultant].filter(Boolean).join('\n'); data.attn = p.clientAttn || ''; }
+    if(type === 'RFI' || type === 'RFIN'){ data.to = [p.client, p.consultant].filter(Boolean).join('\n'); data.attn = p.clientAttn || ''; }
     if(type === 'LTR'){ data.toName = p.client || ''; data.toAddress = p.clientAddress || ''; data.attn = p.clientAttn || ''; } }
   if(type === 'LTR'){ const p = projById(pid) || {}; data.reTitle = (p.name || '').toUpperCase() + (p.contractNo ? ' [LOA REF: ' + p.contractNo + ']' : ''); data.origEnd = p.end || '';
     let sg = {}; try { sg = JSON.parse(localStorage.getItem('sde-signer') || '{}'); } catch(e){}
@@ -4911,8 +4949,8 @@ function fieldInput(f, v){
       const foot = sk.length ? `<tfoot><tr class="ft">${fcols.map((c, ci) => sk.includes(c.k) ? `<td data-l="${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)} total"><b data-ft="${f.k}" data-col="${c.k}">${fmtN(sumOf(rows, c.k), c.dp)}</b></td>` : ci === 0 ? '<td><b>TOTAL</b></td>' : '<td></td>').join('')}${f.rowTotal ? `<td data-l="Grand total"><b data-ft="${f.k}" data-col="_all">${rows.reduce((a, r) => a + dayC.reduce((s2, c) => s2 + numv(r && r[c.k]), 0), 0)}</b></td>` : ''}<td></td></tr></tfoot>` : '';
       if(f.marks){ const di = S.draft?.data?.from ? dDiff(today(), S.draft.data.from) : -1; if(di >= 0 && di < fcols.filter(c => c.day != null).length) S._dayok = di; else S._dayok = null; }
       return `${f.marks && S._dayok != null ? `<div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="dayok" data-k="${f.k}">✓ Today (${esc(dayLabel(S.draft.data.from, S._dayok))}) all OK</button><span class="small muted">Then change any item that is not OK to X.</span></div>` : ''}${f.check ? `<div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="allyes" data-k="${f.k}">✓ Mark all unanswered as ${f.ok || 'Yes'}</button><span class="small muted">${chkCount(rows, f)}</span></div>` : ''}<div class="ftbl ${f.pair ? 'pair ' : ''}${(fcols.length <= 3 || (fcols.length === 4 && !f.check)) && !fcols.some(c => c.ta) && !f.lorries ? 'compact' + (fcols.length === 4 ? ' c4' : '') : ''}" style="--n:${fcols.length - 1 + (f.rowTotal ? 1 : 0)}"><table><thead><tr>${fcols.map(c=>`<th style="${c.w?'width:'+c.w+'px':''}">${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)}</th>`).join('')}${f.rowTotal ? '<th>Total</th>' : ''}<th></th></tr></thead><tbody>
-        ${rows.map((r,i)=> r && r._g ? `<tr class="tgrp ${String(r[fcols[0].k] || '') === String(r[fcols[0].k] || '').toUpperCase() ? 'main' : ''}"><td colspan="${fcols.length + (f.rowTotal ? 1 : 0)}">${f.groups ? `<input class="tgin" data-tbl="${f.k}" data-row="${i}" data-col="${fcols[0].k}" value="${esc(r[fcols[0].k] || '')}">` : esc(r[fcols[0].k] || '')}</td><td>${f.groups ? `<button class="del" data-act="delrow" data-k="${f.k}" data-i="${i}" title="Remove heading">×</button>` : ''}</td></tr>` : `<tr class="${f.check && r?.ans === (f.bad || 'No') ? 'tno' : ''}">${fcols.map(c=>`<td data-l="${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)}">${c.o ? `<select class="tsel" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}"><option value=""></option>${c.o.map(o=>`<option ${o===r?.[c.k]?'selected':''}>${esc(o)}</option>`).join('')}</select>` : (c.mul || c.calc) ? `<input readonly tabindex="-1" style="background:#f4f2ec!important;font-weight:600" title="Calculated automatically" data-calc="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">` : c.ta ? `<textarea class="tta" rows="${Math.min(8, Math.max(2, String(r?.[c.k] ?? '').split('\n').length))}" placeholder="${esc(c.l)}" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}">${esc(r?.[c.k])}</textarea>` : `<input ${c.n?'inputmode="decimal"':''}${c.time ? ' type="time"' : c.date ? ' type="date"' : ''} placeholder="${c.n ? '0' : c === fcols[0] ? (f.people ? 'Type or pick a name' : 'Type here') : esc(c.l)}"${f.people && (c.k === 'name' || c.k === 'company') ? ` list="ppl_${f.k}_${c.k}" autocomplete="off"` : ''}${f.actList && c.k === (f.actCol || f.cols[0].k) ? ` list="act_${f.k}" autocomplete="off"` : ''}${f.lorries && (c.k === 'plate' || c.k === 'driver') ? ` list="lor_${f.k}_${c.k}" autocomplete="off"` : ''} data-tbl="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">`}</td>`).join('')}${f.rowTotal ? `<td data-l="Total" style="text-align:center"><b data-rt="${f.k}" data-row="${i}">${dayC.reduce((a, c) => a + numv(r && r[c.k]), 0)}</b></td>` : ''}<td class="x"><button class="xbtn" title="Remove row" data-act="delrow" data-k="${f.k}" data-i="${i}">×</button></td></tr>`).join('')}
-      </tbody>${foot}</table><button class="addrow" data-act="addrow" data-k="${f.k}">+ Add row</button>${f.actList ? actDatalist(f.k) : ''}${f.lorries ? lorDatalists(f.k) : ''}${f.people ? `<button class="addrow" data-act="pplpick" data-k="${f.k}" style="margin-left:6px">👥 Choose people</button>${pplDatalists(f.k)}` : ''}${f.groups ? `<button class="addrow" data-act="addgrp" data-k="${f.k}" style="margin-left:6px">+ Add ${f.k === 'rows' && S.draft?.type === 'EAIA' ? 'activity' : 'heading'}</button>` : ''}</div>`;
+        ${rows.map((r,i)=> r && r._g ? `<tr class="tgrp ${String(r[fcols[0].k] || '') === String(r[fcols[0].k] || '').toUpperCase() ? 'main' : ''}"><td colspan="${fcols.length + (f.rowTotal ? 1 : 0)}">${f.groups ? `<input class="tgin" data-tbl="${f.k}" data-row="${i}" data-col="${fcols[0].k}" value="${esc(r[fcols[0].k] || '')}">` : esc(r[fcols[0].k] || '')}</td><td>${f.groups ? `<button class="del" data-act="delrow" data-k="${f.k}" data-i="${i}" title="Remove heading">×</button>` : ''}</td></tr>` : `<tr class="${f.check && r?.ans === (f.bad || 'No') ? 'tno' : ''}">${fcols.map(c=>`<td data-l="${esc(c.day!=null ? dayLabel(gridStart(S.draft?.data || {}), c.day) : c.l)}">${c.o ? `<select class="tsel" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}"><option value=""></option>${c.o.map(o=>`<option ${o===r?.[c.k]?'selected':''}>${esc(o)}</option>`).join('')}</select>` : c.ro ? `<div class="tro" style="white-space:pre-wrap;padding:6px 4px;line-height:1.35">${esc(r?.[c.k])}</div>` : (c.mul || c.calc) ? `<input readonly tabindex="-1" style="background:#f4f2ec!important;font-weight:600" title="Calculated automatically" data-calc="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">` : c.ta ? `<textarea class="tta" rows="${Math.min(8, Math.max(2, String(r?.[c.k] ?? '').split('\n').length))}" placeholder="${esc(c.l)}" data-tbl="${f.k}" data-row="${i}" data-col="${c.k}">${esc(r?.[c.k])}</textarea>` : `<input ${c.n?'inputmode="decimal"':''}${c.time ? ' type="time"' : c.date ? ' type="date"' : ''} placeholder="${c.n ? '0' : c === fcols[0] ? (f.people ? 'Type or pick a name' : 'Type here') : esc(c.l)}"${f.people && (c.k === 'name' || c.k === 'company') ? ` list="ppl_${f.k}_${c.k}" autocomplete="off"` : ''}${f.actList && c.k === (f.actCol || f.cols[0].k) ? ` list="act_${f.k}" autocomplete="off"` : ''}${f.lorries && (c.k === 'plate' || c.k === 'driver') ? ` list="lor_${f.k}_${c.k}" autocomplete="off"` : ''} data-tbl="${f.k}" data-row="${i}" data-col="${c.k}" value="${esc(r?.[c.k])}">`}</td>`).join('')}${f.rowTotal ? `<td data-l="Total" style="text-align:center"><b data-rt="${f.k}" data-row="${i}">${dayC.reduce((a, c) => a + numv(r && r[c.k]), 0)}</b></td>` : ''}<td class="x">${f.noAdd ? '' : `<button class="xbtn" title="Remove row" data-act="delrow" data-k="${f.k}" data-i="${i}">×</button>`}</td></tr>`).join('')}
+      </tbody>${foot}</table>${f.noAdd ? '' : `<button class="addrow" data-act="addrow" data-k="${f.k}">+ Add row</button>`}${f.actList ? actDatalist(f.k) : ''}${f.lorries ? lorDatalists(f.k) : ''}${f.people ? `<button class="addrow" data-act="pplpick" data-k="${f.k}" style="margin-left:6px">👥 Choose people</button>${pplDatalists(f.k)}` : ''}${f.groups ? `<button class="addrow" data-act="addgrp" data-k="${f.k}" style="margin-left:6px">+ Add ${f.k === 'rows' && S.draft?.type === 'EAIA' ? 'activity' : 'heading'}</button>` : ''}</div>`;
     }
     case 'photos': {
       const ph = v || [];
@@ -4980,6 +5018,7 @@ async function saveDraft(){
   if(Object.values(S.uploads).some(n=>n>0)) { toast('Wait for photos to finish uploading.', true); return false; }
   // tidy empty table rows
   const T = TT(d);
+  if(T.syncReplies && !S.respMode && !(d.signatures || []).some(Boolean)) d.data.replies = syncReplies(T, d.data);
   const data = clone(d.data);
   T.fields.forEach(f => { if(f.t==='table'){ const r = cleanRows(f, data[f.k]); r.forEach(x => calcRow(f, x)); data[f.k] = r; } });
   if(d.type === 'LTR'){ if(!data.subject) data.subject = ltrSubject(data); if(!String(data.body || '').trim()) data.body = draftLetter({...d, data});
@@ -5342,7 +5381,7 @@ async function doSign(docId, idx){
     const sigs = [...(cur.signatures || [])];
     if(sigs[idx]){ closeModal(); toast('Someone has already signed this slot.', true); return; }
     for(let i=0;i<idx;i++) if(!sigs[i]){ closeModal(); toast('Earlier signatures are still missing.', true); return; }
-    if(T.sigs[idx].needsResponse && T.fields.some(f => f.phase==='response' && f.req && isEmpty(cur.data?.[f.k]))){ closeModal(); toast('Add the response first.', true); return; }
+    if(T.sigs[idx].needsResponse && (T.respOk ? !T.respOk(cur.data || {}) : T.fields.some(f => f.phase==='response' && f.req && isEmpty(cur.data?.[f.k])))){ closeModal(); toast('Add the response first.', true); return; }
     while(sigs.length < idx) sigs.push(null);
     const sImg = noImg ? '' : useSaved ? savedImg : padImage();
     const fDate = ($('#sgDate')?.value || '').slice(0, 10);
@@ -5423,7 +5462,8 @@ async function shareMake(id, btn){
     btn.textContent = 'Uploading…';
     for(let i = 0; i < imgs.length; i++) await S.db.doc(`shares/${t}/pages/${i}`).set({img: imgs[i], n: i});
     const sh = {docId: d.id, projectId: d.projectId, type: d.type, slot: st.next, role: slot.role, hint: slot.hint || '', number: d.number, title: docTitle(d) || '', project: p.name || '', company: company().name || '',
-      pages: imgs.length, status: 'open', expMs: now + SHARE_DAYS * 864e5, createdAt: new Date(now).toISOString(), by: S.me || null, byName: S.names[S.me] || '', client: name, sigCount: (d.signatures || []).filter(Boolean).length};
+      pages: imgs.length, status: 'open', expMs: now + SHARE_DAYS * 864e5, createdAt: new Date(now).toISOString(), by: S.me || null, byName: S.names[S.me] || '', client: name, sigCount: (d.signatures || []).filter(Boolean).length,
+      ...(slot.needsResponse && T.linkReply ? {reply: {qs: syncReplies(T, d.data || {}).map(r => r.q), have: (d.data?.replies || []).map(r => r?.a || ''), comments: d.data?.response || '', result: T.fields.some(f => f.k === 'result') ? (TT(d).fields.find(f => f.k === 'result').o || []).filter(Boolean) : null, label: d.type === 'RFIN' ? 'Comment / result' : 'Reply / comment'}} : {})};
     await S.db.doc('shares/' + t).set(sh);
     const url = shareUrl(t), msg = `${name ? 'Dear ' + name + ',\n\n' : ''}Please review and sign ${d.number}${sh.title ? ' – ' + sh.title : ''} (${sh.project}) as ${slot.role.toLowerCase()}:\n${url}\n\nNo sign-in needed. The link works for ${SHARE_DAYS} days.\n— ${S.names[S.me] || ''}, ${sh.company}`.trim();
     const wa = 'https://wa.me/' + (phone ? phone.replace(/^\+/, '').replace(/^0/, '60') : '') + '?text=' + encodeURIComponent(msg);
@@ -5450,7 +5490,12 @@ async function applyShares(list){
       if(sigs[z.slot] || sigs.filter(Boolean).length !== z.slot){ await S.db.doc('shares/' + z.id).update({status: 'void', note: 'already signed in the app'}); continue; }
       sigs[z.slot] = {name: g.name || '', designation: [g.designation, g.company].filter(Boolean).join(', '), img: g.stamp ? await withStamp(g.img, g.stamp) : g.img, at: g.at || new Date().toISOString(),
         ...(g.date && g.date !== String(g.at || '').slice(0, 10) ? {date: g.date} : {}), uid: null, via: 'link', ...(g.stamp ? {stamped: true} : {})};
-      await ref.update({signatures: sigs, updatedAt: new Date().toISOString(), updatedBy: S.me || null});
+      const up = {signatures: sigs, updatedAt: new Date().toISOString(), updatedBy: S.me || null};
+      if(g.reply && z.reply){ const T0 = TT({...cur, id: z.docId}), base = syncReplies(T0, cur.data || {});
+        up['data.replies'] = base.map((r, i) => ({q: r.q, a: (g.reply.a || [])[i] || r.a || ''}));
+        if(g.reply.comments) up['data.response'] = g.reply.comments; if(g.reply.result) up['data.result'] = g.reply.result;
+        up['data.respDate'] = g.date || String(g.at || '').slice(0, 10) || today(); }
+      await ref.update(up);
       await S.db.doc('shares/' + z.id).update({status: 'done', appliedAt: new Date().toISOString(), appliedBy: S.me || null});
       const dd = docById(z.docId); if(dd) dd.signatures = sigs; toast(`✍ ${g.name || 'The client'} signed ${z.number}`); softRender();
     } catch(e){ console.warn('share', e); delete S.applyingShare[z.id]; } }
@@ -5467,6 +5512,10 @@ async function clientSignPage(t){
   if(Date.now() > z.expMs){ main.innerHTML = shell(head + `<div class="card pad" style="margin-top:14px"><b>This link has expired.</b><p class="small muted">Please ask ${esc(z.byName || 'the sender')} for a new link.</p></div>`); return; }
   main.innerHTML = shell(head + `<p class="small" style="margin:12px 0">${esc(z.byName || 'Sadhana')} of ${esc(z.company)} asks you to review this document and sign as <b>${esc(z.role)}</b>${z.hint ? ' (' + esc(z.hint) + ')' : ''}. No sign-in needed.</p>
     <div class="cspages">${Array.from({length: z.pages}, (_, i) => `<img data-pg="${i}" alt="Page ${i + 1}">`).join('')}</div>
+    ${z.reply ? `<div class="card pad" id="csReply" style="margin-top:14px"><h3 style="margin-top:0">✎ Your reply</h3>
+      ${(z.reply.qs || []).map((q, i) => `<div class="fld"><label>${i + 1}. ${esc(q)}</label><textarea class="csA" data-i="${i}" rows="2" placeholder="${esc(z.reply.label || 'Reply / comment')}">${esc((z.reply.have || [])[i] || '')}</textarea></div>`).join('')}
+      ${z.reply.result ? `<div class="fld"><label>Inspection result</label><select id="csRes"><option value=""></option>${z.reply.result.map(o => `<option>${esc(o)}</option>`).join('')}</select></div>` : ''}
+      <div class="fld"><label>Other comments</label><textarea id="csCom" rows="3">${esc(z.reply.comments || '')}</textarea></div></div>` : ''}
     <div class="card pad cssign" id="csForm"><h3 style="margin-top:0">✍ Sign as ${esc(z.role)}</h3>
       <div class="fgrid"><div class="fld half" id="fld_sn"><label>Full name <em>*</em></label><input id="sgName" value="${esc(z.client || '')}" autocomplete="name"></div>
         <div class="fld half"><label>Designation</label><input id="sgDes" placeholder="e.g. Project Engineer"></div>
@@ -5486,9 +5535,12 @@ async function clientSignPage(t){
   $('#csGo').addEventListener('click', async () => {
     const name = $('#sgName').value.trim(); if(!name){ toast('Please type your full name.', true); $('#sgName').focus(); return; }
     if(!PAD || PAD.strokes === 0 || (PAD.maxX - PAD.minX) < 12 * PAD.dpr){ toast('Please sign inside the box.', true); return; }
+    let reply = null;
+    if(z.reply){ reply = {a: [...document.querySelectorAll('.csA')].map(t => t.value.trim()), comments: ($('#csCom')?.value || '').trim(), result: $('#csRes')?.value || ''};
+      if(!reply.a.some(Boolean) && !reply.comments && !reply.result){ toast('Please write your reply first.', true); document.querySelector('.csA, #csCom')?.focus(); return; } }
     if(!$('#csOk').checked){ toast('Please tick the box to confirm you have reviewed the document.', true); return; }
     const b = $('#csGo'); b.disabled = true; b.textContent = 'Signing…';
-    try { const signed = {name, designation: $('#sgDes').value.trim(), company: $('#csCo').value.trim(), date: $('#sgDate').value || today(), at: new Date().toISOString(), img: padImage(), ...(stamp ? {stamp} : {})};
+    try { const signed = {name, designation: $('#sgDes').value.trim(), company: $('#csCo').value.trim(), date: $('#sgDate').value || today(), at: new Date().toISOString(), img: padImage(), ...(stamp ? {stamp} : {}), ...(reply ? {reply} : {})};
       await S.db.doc('shares/' + t).update({status: 'signed', signed});
       $('#csForm').innerHTML = `<h3 style="margin:0">✓ Thank you, ${esc(name)}</h3><p class="small muted">${esc(z.number)} is signed. ${esc(z.byName || 'The sender')} will receive it. You can close this page.</p>`;
       window.scrollTo(0, document.body.scrollHeight); }
@@ -5551,7 +5603,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z119';
+const APP_VER = 'Z120';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -5931,7 +5983,7 @@ async function makePDF(id, opt){
     const docDateTxt = pt(isDT ? fmtDT(docDate(d)) : fmtDate(docDate(d)));
     const periodTxt = (data.from && data.to) ? pt(fmtDate(data.from) + ' – ' + fmtDate(data.to)) : docDateTxt;
     const st = statusOf(d);
-    const showResp = st.next === -1 || (st.next >= 0 && T.sigs[st.next].needsResponse) || T.fields.some(f => f.phase === 'response' && !isEmpty(data[f.k]));
+    const showResp = !!T.respAlways || st.next === -1 || (st.next >= 0 && T.sigs[st.next].needsResponse) || T.fields.some(f => f.phase === 'response' && !isEmpty(data[f.k]));
     const LH = await letterheadData();
 
     // ---- signature table (same layout everywhere) ----
@@ -6089,7 +6141,8 @@ async function makePDF(id, opt){
       if(f.t === 'textarea' || f.t === 'checks'){
         need(16);
         const sameLbl = curSec && hN(f.l) === hN(curSec);
-        doc.autoTable({...base, startY:y + 1, ...(sameLbl ? {} : {head:[[{content:pt(f.l.toUpperCase()), styles:{halign:'left'}}]]}), body:[[pt(reflow(valueText(f, data[f.k]))) || '-']]}); after();
+        const blankR = T.respAlways && f.phase === 'response' && isEmpty(data[f.k]);   // left blank for a written reply
+        doc.autoTable({...base, startY:y + 1, ...(sameLbl ? {} : {head:[[{content:pt(f.l.toUpperCase()), styles:{halign:'left'}}]]}), body:[[blankR ? '' : (pt(reflow(valueText(f, data[f.k]))) || '-')]], ...(blankR ? {bodyStyles:{...(base.bodyStyles || {}), minCellHeight:22}} : {})}); after();
       } else if(f.t === 'table' && f.k === 'scurve' && cleanRows(f, data[f.k]).length > 12){
         // long S-curve list: three column groups side by side, chart underneath
         const rows = cleanRows(f, data[f.k]), per = Math.ceil(rows.length / 3), heads = [], body = [];
@@ -6162,6 +6215,7 @@ async function makePDF(id, opt){
         if(f.half === 'L') halfTop = y; else if(f.half === 'R' && halfTop != null){ halfEnd = y; y = halfTop; }
         const tOpt = {...base, columnStyles:colStyles, styles:{...base.styles, fontSize: (head.length > 20 ? (HS.CW < 200 ? 5.2 : 5.6) : head.length > 9 ? 6.8 : head.length > 7 ? 7.6 : 8.5) * sc, cellPadding: (head.length > 20 ? (HS.CW < 200 ? 0.5 : 0.8) : head.length > 9 ? 1 : 1.6) * sc * sc}, headStyles:{...base.headStyles, fontSize: (head.length > 20 ? 5.2 : head.length > 9 ? 6.6 : 8.2) * sc}};
         if(f.half) Object.assign(tOpt, {tableWidth: CW / 2 - 1.5, margin: {...base.margin, left: halfX}});
+        if(f.minRowH) tOpt.bodyStyles = {...(tOpt.bodyStyles || {}), minCellHeight: f.minRowH};
         if(f.fixW){ const tw = f.half ? CW / 2 - 1.5 : CW, ws = [...(f.num ? [10] : []), ...cols.map(cc => cc.pw || 15)], sum = ws.reduce((a, b) => a + b, 0);
           ws.forEach((w, i) => { tOpt.columnStyles[i] = {...(tOpt.columnStyles[i] || {}), cellWidth: w * tw / sum}; }); }
         else if(!dayCols.length && !f.rowTotal && !f.colTotal){ try {
@@ -7201,7 +7255,7 @@ document.addEventListener('click', async e => {
     case 'edit': { const d = docById(id); if(!d) return; if(nextSigIndex(d)!==0){ toast('Signed documents are locked.', true); return; } S.draft = clone(d);
       if(d.type === 'PR' && projById(d.projectId)?.programme && TT(d).coverStyle !== 'axis'){ syncAxisScurve(S.draft); progMainWorks(S.draft.data, projById(d.projectId).programme, TT(S.draft).coverStyle === 'axis'); }   // schedule % and main works from the latest work programme
       S.respMode = false; go('edit'); break; }
-    case 'respond': { const d = docById(id); if(!d) return; S.draft = clone(d); const T = TT(d); T.fields.forEach(f => { if(f.phase==='response' && f.k && isEmpty(S.draft.data[f.k]) && f.def) S.draft.data[f.k] = typeof f.def==='function'?f.def():f.def; }); if(d.type==='PTW' && !S.draft.data.closeTime){ const n=new Date(); S.draft.data.closeTime = n.getFullYear()+'-'+pad2(n.getMonth()+1)+'-'+pad2(n.getDate())+'T'+pad2(n.getHours())+':'+pad2(n.getMinutes()); } S.respMode = true; go('edit'); break; }
+    case 'respond': { const d = docById(id); if(!d) return; S.draft = clone(d); const T = TT(d); if(T.syncReplies) S.draft.data.replies = syncReplies(T, S.draft.data); T.fields.forEach(f => { if(f.phase==='response' && f.k && isEmpty(S.draft.data[f.k]) && f.def) S.draft.data[f.k] = typeof f.def==='function'?f.def():f.def; }); if(d.type==='PTW' && !S.draft.data.closeTime){ const n=new Date(); S.draft.data.closeTime = n.getFullYear()+'-'+pad2(n.getMonth()+1)+'-'+pad2(n.getDate())+'T'+pad2(n.getHours())+':'+pad2(n.getMinutes()); } S.respMode = true; go('edit'); break; }
     case 'dup': { const d = docById(id); if(!d) return; const nd = newDraft(d.projectId, d.type); const T = TT(d);
       T.fields.forEach(f => { if(f.k && f.phase!=='response' && f.t!=='photos' && f.t!=='date' && f.t!=='datetime') nd.data[f.k] = clone(d.data?.[f.k] ?? nd.data[f.k]); });
       S.draft = nd; S.respMode = false; S.view = {name:'edit'}; S.dirty = true; render(); window.scrollTo(0,0); toast('Copied into a new draft — check dates & details'); break; }
