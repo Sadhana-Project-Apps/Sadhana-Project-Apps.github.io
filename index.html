@@ -3882,7 +3882,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 22 Dec 2026 (${APP_VER}) · 💰 Tender deposits — earnest money, bank guarantees, deposits (chosen staff only)</div>
+  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 22 Dec 2026 (${APP_VER}) · 💰 Tender deposits — take or attach pictures in the record</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5606,7 +5606,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z121';
+const APP_VER = 'Z122';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -7386,6 +7386,7 @@ document.addEventListener('click', async e => {
     case 'tdsave': await tdSave(el.dataset.id || '', el); break;
     case 'tdf': S.tdFilter = el.dataset.f; render(); break;
     case 'tdcsv': tdCsv(); break;
+    case 'tdpenddel': (S.tdPending || []).splice(+el.dataset.i, 1); tdPendFill(); break;
     case 'tddel': if(confirm('Delete this record and its attachments?')){ try { const q = await S.db.collection('tenderAtt').where('tenderId', '==', el.dataset.id).get(); for(const x of q.docs) await x.ref.delete(); await S.db.doc('tenders/' + el.dataset.id).delete(); closeModal(); toast('Deleted'); } catch(e){ dbErr(e); } } break;
     case 'tdattopen': { e.preventDefault(); try { const r = await S.db.doc('tenderAtt/' + el.dataset.id).get(); if(!r.exists) break; const a = r.data(), b = await (await fetch(a.data)).blob(), u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.target = '_blank'; l.download = a.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch(err){ dbErr(err); } break; }
     case 'tdattdel': if(confirm('Remove this attachment?')){ try { await S.db.doc('tenderAtt/' + el.dataset.id).delete(); tdAttFill(el.dataset.t); } catch(err){ dbErr(err); } } break;
@@ -9112,14 +9113,22 @@ function tdForm(id){
     ${fld('Refund requested on', inp('refundReq', 'date'), 1)}${fld('Refunded / returned on', inp('refundOn', 'date'), 1)}
     ${fld('Amount refunded (RM)', inp('refundAmt', 'number'), 1)}${fld('Refund reference', inp('refundRef'), 1)}
     ${fld('Remarks', `<textarea id="td_remarks" rows="3">${esc(t.remarks || '')}</textarea>`)}
-    ${id ? fld('Attachments (receipt, BG copy, letters)', `<div id="tdAtt" data-id="${esc(id)}" class="small muted">Loading…</div><input type="file" id="tdFile" accept="image/*,application/pdf" multiple style="margin-top:6px"><div class="hint">Pictures or PDF up to 700 KB each.</div>`) : `<div class="fld"><div class="hint">Save first, then attach the receipt or BG copy.</div></div>`}
+    ${fld('Pictures & attachments (receipt, BG copy, letters)', `<div id="tdAtt" data-id="${esc(id || '')}" class="small muted">${id ? 'Loading…' : ''}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><label class="btn sm" style="cursor:pointer">📷 Take photo<input type="file" class="tdFile" accept="image/*" capture="environment" style="display:none"></label><label class="btn sm" style="cursor:pointer">🖼 Choose pictures / PDF<input type="file" class="tdFile" accept="image/*,application/pdf" multiple style="display:none"></label></div>
+      <div class="hint">Pictures are made smaller automatically. PDF up to 700 KB.${id ? '' : ' They are saved with the record.'}</div>`)}
     ${id ? `<div class="fld small muted">Added by ${esc(S.names[t.by] || '—')}${t.at ? ' · ' + esc(fmtDT(t.at)) : ''}${t.updatedBy ? ' · last changed by ' + esc(S.names[t.updatedBy] || '') + ' ' + esc(fmtDT(t.updatedAt)) : ''}</div>` : ''}
   </div></div><div class="mf">${id && (S.canAdmin || t.by === S.me) ? `<button class="btn ghost" data-act="tddel" data-id="${esc(id)}" style="color:#c0392b">Delete</button>` : ''}<button class="btn pri" data-act="tdsave" data-id="${esc(id || '')}">Save</button></div></div>`);
-  if(id) tdAttFill(id);
+  S.tdPending = []; if(id) tdAttFill(id); else tdPendFill();
 }
+function tdPendFill(){ const box = $('#tdAtt'); if(!box) return;
+  box.innerHTML = (S.tdPending || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${S.tdPending.map((a, i) => `<div style="position:relative">${/^image\//.test(a.type) ? `<img src="${a.data}" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">` : `<div style="width:84px;height:84px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;font-size:11px;text-align:center;padding:4px">📄 ${esc(a.name)}</div>`}<button class="btn sm ghost" data-act="tdpenddel" data-i="${i}" style="position:absolute;top:0;right:0;padding:0 6px">✕</button></div>`).join('')}</div>` : ''; }
+async function tdPrep(f){ let blob = f; if(/^image\//.test(f.type)) blob = await compress(f, 1600, 0.75);
+  if(blob.size > 700000){ toast(`${f.name} is too big (max 700 KB) — make it smaller first.`, true); return null; }
+  const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  return {name: f.name || 'photo.jpg', type: blob.type || f.type, data}; }
 async function tdAttFill(id){ const box = $('#tdAtt'); if(!box) return;
   try { const q = await S.db.collection('tenderAtt').where('tenderId', '==', id).get(); const L = q.docs.map(x => ({id: x.id, ...x.data()}));
-    box.innerHTML = L.length ? L.map(a => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><a href="#" data-act="tdattopen" data-id="${esc(a.id)}">📎 ${esc(a.name)}</a>${S.canAdmin || a.by === S.me ? `<button class="btn sm ghost" data-act="tdattdel" data-id="${esc(a.id)}" data-t="${esc(id)}">✕</button>` : ''}</div>`).join('') : 'No attachments yet.'; }
+    box.innerHTML = L.length ? L.map(a => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><a href="#" data-act="tdattopen" data-id="${esc(a.id)}" style="display:flex;gap:8px;align-items:center">${/^image\//.test(a.type || '') ? `<img src="${a.data}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">` : '📎'} ${esc(a.name)}</a>${S.canAdmin || a.by === S.me ? `<button class="btn sm ghost" data-act="tdattdel" data-id="${esc(a.id)}" data-t="${esc(id)}">✕</button>` : ''}</div>`).join('') : 'No attachments yet.'; }
   catch(e){ box.textContent = e && e.code === 'permission-denied' ? 'Not allowed yet — the admin needs to publish the latest Firebase rules.' : 'Could not load the attachments.'; } }
 async function tdSave(id, btn){
   const v = k => ($('#td_' + k)?.value || '').trim(), rec = {};
@@ -9128,17 +9137,17 @@ async function tdSave(id, btn){
   rec.amount = numv(rec.amount); if(rec.refundAmt) rec.refundAmt = numv(rec.refundAmt);
   if(rec.refundOn && /^(With client|Refund requested)$/.test(rec.status)) rec.status = 'Refunded / returned';
   const now = new Date().toISOString(); btn.disabled = true;
-  try { if(id) await S.db.doc('tenders/' + id).update({...rec, updatedAt: now, updatedBy: S.me || null});
-    else { const ref = S.db.collection('tenders').doc(); await ref.set({...rec, by: S.me || null, at: now}); id = ref.id; }
-    closeModal(); toast('Saved'); tdForm(id); }
+  const upsert = (i, v) => { S.tenders = S.tenders || []; const k = S.tenders.findIndex(x => x.id === i); if(k >= 0) S.tenders[k] = {...S.tenders[k], ...v}; else S.tenders.push({id: i, ...v}); };
+  try { if(id){ await S.db.doc('tenders/' + id).update({...rec, updatedAt: now, updatedBy: S.me || null}); upsert(id, {...rec, updatedAt: now, updatedBy: S.me || null}); }
+    else { const ref = S.db.collection('tenders').doc(); await ref.set({...rec, by: S.me || null, at: now}); id = ref.id; upsert(id, {...rec, by: S.me || null, at: now});
+      if((S.tdPending || []).length){ btn.textContent = 'Saving pictures…'; await tdAttAdd(id, S.tdPending); S.tdPending = []; } }
+    closeModal(); toast('Saved'); if(S.view?.name === 'tenders') softRender(); tdForm(id); }
   catch(e){ btn.disabled = false; dbErr(e); }
 }
 async function tdAttAdd(id, files){
   for(const f of [...files].slice(0, 6)){
-    try { let blob = f; if(/^image\//.test(f.type)) blob = await compress(f, 1600, 0.75);
-      if(blob.size > 700000){ toast(`${f.name} is too big (max 700 KB) — make it smaller first.`, true); continue; }
-      const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
-      await S.db.collection('tenderAtt').doc().set({tenderId: id, name: f.name, type: blob.type || f.type, data, by: S.me || null, at: new Date().toISOString()}); }
+    try { const a = f.data ? f : await tdPrep(f); if(!a) continue;
+      await S.db.collection('tenderAtt').doc().set({tenderId: id, name: a.name, type: a.type, data: a.data, by: S.me || null, at: new Date().toISOString()}); }
     catch(e){ dbErr(e); } }
   tdAttFill(id);
 }
@@ -9158,7 +9167,10 @@ function tenderCard(){
 document.addEventListener('change', async e => { const t = e.target; if(!t.dataset) return;
   if(t.dataset.tendu && S.canAdmin){ const uid = t.dataset.tendu, on = t.checked; t.disabled = true;
     try { await companyUpdate({['tender.' + uid]: on}); toast((S.names[uid] || 'Staff') + (on ? ' can now see tender deposits.' : ' can no longer see tender deposits.')); } catch(err){ t.checked = !on; dbErr(err); } t.disabled = false; return; }
-  if(t.id === 'tdFile' && t.files?.length){ const id = $('#tdAtt')?.dataset.id; if(id){ $('#tdAtt').textContent = 'Uploading…'; await tdAttAdd(id, t.files); t.value = ''; } } });
+  if(t.classList && t.classList.contains('tdFile') && t.files?.length){ const box = $('#tdAtt'), id = box?.dataset.id;
+    if(id){ box.textContent = 'Uploading…'; await tdAttAdd(id, t.files); }
+    else { for(const f of [...t.files].slice(0, 6)){ const a = await tdPrep(f); if(a) (S.tdPending = S.tdPending || []).push(a); } tdPendFill(); }
+    t.value = ''; } });
 document.addEventListener('input', e => { if(e.target.id === 'tdQ'){ S.tdQ = e.target.value; clearTimeout(S.tdQt); S.tdQt = setTimeout(() => { const pos = e.target.selectionStart; render(); const el = $('#tdQ'); if(el){ el.focus(); try { el.setSelectionRange(pos, pos); } catch(x){} } }, 250); } });
 
 /* ---------- confidential project files (LOA, contracts…): admins + staff on the company's authorised list only ---------- */
