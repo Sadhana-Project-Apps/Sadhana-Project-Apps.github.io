@@ -116,6 +116,8 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 110px}
 .sl-ph{display:grid;gap:1.2cqw;margin-top:1.4cqw;height:calc(100% - 9cqw)}.sl-ph.n2,.sl-ph.n3,.sl-ph.n4{grid-template-columns:1fr 1fr}.sl-ph.n3,.sl-ph.n4{grid-template-rows:1fr 1fr}
 .sl-ph figure{margin:0;display:flex;flex-direction:column;min-height:0}.sl-ph img{flex:1;min-height:0;width:100%;object-fit:contain;background:#f3f1ec;border-radius:.5cqw}.sl-ph figcaption{font-size:1.1cqw;color:#6b6459;text-align:center;padding-top:.4cqw}
 .sl-nav{display:flex;align-items:center;gap:14px;color:#fff}.sl-nav .btn{min-width:56px;font-size:26px;line-height:1;padding:6px 14px;color:var(--ink,#222);background:#fff}.sl-count{font-weight:700;min-width:60px;text-align:center}
+.tdtbl th{text-align:left;font-size:12px;color:var(--muted);padding:8px}.tdtbl td{padding:8px;vertical-align:top;border-top:1px solid var(--line)}
+@media (max-width:640px){.tdtbl thead{display:none}.tdtbl,.tdtbl tbody,.tdtbl tr,.tdtbl td{display:block;width:100%}.tdtbl tr{border-top:1px solid var(--line);padding:8px 4px}.tdtbl td{border:0;padding:2px 8px;text-align:left!important}}
 .signpage header.top,.signpage .nav,.signpage nav,.signpage .bnav{display:none!important}
 .csign{max-width:860px;margin:0 auto;padding:14px 12px 60px}.csh{text-align:center}.cslh{width:100%;max-width:560px;display:block;margin:0 auto 10px}.csh h2{margin:4px 0}
 .cspages{display:grid;gap:12px;margin:10px 0 16px}.cspages img{width:100%;min-height:120px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 12px rgba(0,0,0,.08)}
@@ -2244,6 +2246,7 @@ function render(){
       case 'team': html = intern() ? homeView() : teamView(); break;
       case 'rank': S.teamTab = 'rank'; html = teamView(); break;
       case 'files': html = filesView(v.id); break;
+      case 'tenders': html = tendersView(); break;
       default: html = homeView();
     }
   } catch(e){ console.error(e); html = `<div class="card pad">Something went wrong showing this page. <button class="btn sm" data-act="nav" data-v="home">Back to projects</button></div>`; }
@@ -2310,7 +2313,7 @@ function homeView(){
 
   return `
   <div class="pagehead"><div><div class="eyebrow">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div><h1>Projects</h1></div><div class="sp"></div>
-    ${S.canWrite && !intern() ? `<button class="btn pri" data-act="newproj">+ New project</button>` : ''}</div>
+    ${canTender() ? `<button class="btn" data-act="nav" data-v="tenders">💰 Tender deposits</button>` : ''}${S.canWrite && !intern() ? `<button class="btn pri" data-act="newproj">+ New project</button>` : ''}</div>
   ${installBanner()}
   ${(() => { const fr = S.canAdmin ? S.docs.filter(x => x.fixReq) : [], fo = S.docs.filter(x => x.fixOk && x.fixOk.by === S.me && projOpen(x.projectId));
     const card = (t, L, sub) => L.length ? `<div class="card actcard" style="margin-bottom:16px"><div class="sechead"><h3>${t}</h3><div class="sp"></div><span class="nbadge" style="font-size:13px;height:22px;line-height:22px;min-width:22px">${L.length}</span></div><div class="list">${L.map(x => `<div class="it" data-act="open" data-id="${esc(x.id)}" style="cursor:pointer;flex-wrap:wrap"><span class="pill type">${esc(TT(x).code)}</span><div class="t" style="white-space:normal"><b style="font-weight:500">${esc(x.number)} · ${esc(docTitle(x))}</b><span>${sub(x)}</span></div><span class="small">Open ›</span></div>`).join('')}</div></div>` : '';
@@ -3879,7 +3882,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 19 Dec 2026 (${APP_VER}) · RFI & new Request for Inspection: reply / comment inside the form (also through the WhatsApp link)</div>
+  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 22 Dec 2026 (${APP_VER}) · 💰 Tender deposits — earnest money, bank guarantees, deposits (chosen staff only)</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5603,7 +5606,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z120';
+const APP_VER = 'Z121';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -7378,6 +7381,14 @@ document.addEventListener('click', async e => {
     case 'savedes': { const v = ($('#myDes') || {}).value || '', nm = (($('#myName') || {}).value || '').trim().replace(/\s+/g, ' '); if($('#myName') && nm.length < 2){ toast('Enter your name.', true); break; } try { await S.db.doc('users/' + S.me).update({designation: v.trim(), ...(nm ? {name: nm} : {})}); S.myDes = v.trim(); if(nm){ S.names[S.me] = nm; (S.users || []).forEach(u => { if(u.id === S.me || u.uid === S.me) u.name = nm; }); try { FB.auth?.currentUser && FB.authM?.updateProfile(FB.auth.currentUser, {displayName: nm}).catch(() => {}); } catch(e2){} } toast('Saved ✓'); render(); } catch(err){ dbErr(err); } break; }
     case 'eotapprove': if(!(S.canEdit || el.dataset.by === S.me || !el.dataset.by)){ toast('Only the person who sent the EOT letter (or an admin) updates the approved date.', true); break; } eotApproveForm(el.dataset.p); break;
     case 'eotsave': saveEotApproval(el.dataset.p, el); break;
+    case 'tdnew': if(canTender()) tdForm(null); break;
+    case 'tdopen': if(canTender()) tdForm(el.dataset.id); break;
+    case 'tdsave': await tdSave(el.dataset.id || '', el); break;
+    case 'tdf': S.tdFilter = el.dataset.f; render(); break;
+    case 'tdcsv': tdCsv(); break;
+    case 'tddel': if(confirm('Delete this record and its attachments?')){ try { const q = await S.db.collection('tenderAtt').where('tenderId', '==', el.dataset.id).get(); for(const x of q.docs) await x.ref.delete(); await S.db.doc('tenders/' + el.dataset.id).delete(); closeModal(); toast('Deleted'); } catch(e){ dbErr(e); } } break;
+    case 'tdattopen': { e.preventDefault(); try { const r = await S.db.doc('tenderAtt/' + el.dataset.id).get(); if(!r.exists) break; const a = r.data(), b = await (await fetch(a.data)).blob(), u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.target = '_blank'; l.download = a.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch(err){ dbErr(err); } break; }
+    case 'tdattdel': if(confirm('Remove this attachment?')){ try { await S.db.doc('tenderAtt/' + el.dataset.id).delete(); tdAttFill(el.dataset.t); } catch(err){ dbErr(err); } } break;
     case 'askclaude': if(ownerMe()) askClaudeForm(el.dataset.p); break;
     case 'acchip': { const t = $('#acAsk'), k = AC_KINDS[+el.dataset.i]; if(t && k){ t.value = k[1]; t.focus(); } acSize(S.view?.id); break; }
     case 'acgo': case 'acdl': { const pid = el.dataset.p, o = acOpts(); if(o.ask.length < 3){ toast('Say what document you need.', true); $('#acAsk')?.focus(); break; }
@@ -9042,9 +9053,114 @@ function startData(){
     syncApprovals(); softRender();
   }, () => {}));
   unsubs.push(startChat(db));
-  unsubs.push(db.doc('settings/company').onSnapshot(s => { S.company = s.exists ? s.data() : {}; applyTypeNames(); syncApprovals(); syncBrand(); startClaims(); startSecure(); softRender(); }, () => {}));
+  unsubs.push(db.doc('settings/company').onSnapshot(s => { S.company = s.exists ? s.data() : {}; applyTypeNames(); syncApprovals(); syncBrand(); startClaims(); startSecure(); startTenders(); softRender(); }, () => {}));
 }
 // claims stream only for the people who may see them (Firestore rules refuse everyone else)
+
+/* ---------- 💰 Tender deposits: earnest money, bank guarantees, deposits (admins + staff on settings/company.tender only) ---------- */
+const canTender = () => !!(S.canAdmin || (S.myRole === 'staff' && !isIntern(S.me) && S.company && S.company.tender && S.company.tender[S.me] === true));
+const TD_KIND = ['Earnest money', 'Bank guarantee', 'Deposit'];
+const TD_FOR = ['Tender', 'Performance', 'Advance payment', 'Retention', 'Utility / authority', 'Other'];
+const TD_HOW = ['Bank draft', 'Cheque', 'Online transfer', 'Bank guarantee', 'Insurance guarantee', 'Cash'];
+const TD_RESULT = ['Waiting for result', 'Awarded', 'Not awarded', 'Cancelled'];
+const TD_STATUS = ['With client', 'Refund requested', 'Refunded / returned', 'Forfeited', 'Extended', 'Converted'];
+const tdOpen = t => !/^(Refunded|Forfeited|Converted)/.test(t.status || 'With client');
+function startTenders(){
+  const ok = canTender();
+  if(ok && !S.tdUnsub){ S.tdUnsub = S.db.collection('tenders').onSnapshot(s => { S.tenders = s.docs.map(x => ({id: x.id, ...x.data()})); if(S.view?.name === 'tenders') softRender(); }, e => { console.warn('tenders', e); S.tenders = []; S.tdBlocked = e && e.code === 'permission-denied'; });
+    unsubs.push(() => { try { S.tdUnsub && S.tdUnsub(); } catch(e){} S.tdUnsub = null; S.tenders = []; }); }
+  else if(!ok && S.tdUnsub){ try { S.tdUnsub(); } catch(e){} S.tdUnsub = null; S.tenders = []; }
+}
+function tdAlerts(t){ const a = [], td = today();
+  if(tdOpen(t) && t.validUntil){ const n = Math.round((new Date(t.validUntil) - new Date(td)) / 864e5); if(n < 0) a.push(['red', `Expired ${-n} day(s) ago`]); else if(n <= 30) a.push(['amber', `Expires in ${n} day(s)`]); }
+  if(tdOpen(t) && /^(Not awarded|Cancelled)/.test(t.result || '') && !/^Refund requested/.test(t.status || '')) a.push(['amber', 'Ask for the refund']);
+  return a; }
+function tendersView(){
+  if(!canTender()) return `<div class="card pad">You don't have access to tender deposits. Ask the admin.</div>`;
+  const L = (S.tenders || []).slice(), f = S.tdFilter || 'open', q = String(S.tdQ || '').toLowerCase();
+  const shown = L.filter(t => (f === 'all' || (f === 'open' ? tdOpen(t) : !tdOpen(t))) && (!q || [t.tender, t.client, t.tenderNo, t.ref, t.bank, t.kind].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => String(b.paidOn || '').localeCompare(String(a.paidOn || '')));
+  const open = L.filter(tdOpen), sum = k => open.filter(t => t.kind === k).reduce((a, t) => a + numv(t.amount), 0), alerts = open.filter(t => tdAlerts(t).length);
+  return `<div class="pagehead"><div><div class="eyebrow">🔒 Tender access only</div><h1>💰 Tender deposits</h1><div class="muted small">Earnest money, bank guarantees and deposits for the tenders and projects we take part in.</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="tdcsv">⤓ Excel (CSV)</button><button class="btn pri" data-act="tdnew">+ New record</button></div></div>
+  ${S.tdBlocked ? `<div class="card pad" style="border-color:#c0392b">Not allowed yet — the admin needs to publish the latest Firebase rules.</div>` : ''}
+  <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">
+    ${TD_KIND.map(k => `<div class="card pad"><div class="eyebrow">${esc(k)} held</div><b style="font-size:20px">${fmtRM(sum(k))}</b><div class="small muted">${open.filter(t => t.kind === k).length} record(s)</div></div>`).join('')}
+    <div class="card pad"${alerts.length ? ' style="border-color:#e08e0b"' : ''}><div class="eyebrow">Needs attention</div><b style="font-size:20px">${alerts.length}</b><div class="small muted">expiring / refund to ask</div></div></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><div class="tabs" style="margin:0">${[['open', 'Still held'], ['closed', 'Returned / closed'], ['all', 'All']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="tdf" data-f="${k}">${l}</button>`).join('')}</div>
+    <input id="tdQ" placeholder="Search tender, client, no., bank…" value="${esc(S.tdQ || '')}" style="flex:1;min-width:180px"></div>
+  ${shown.length ? `<div class="card" style="overflow-x:auto"><table class="tbl tdtbl" style="width:100%"><thead><tr><th>Tender / project</th><th>Type</th><th style="text-align:right">Amount</th><th>Paid / issued</th><th>Valid until</th><th>Result</th><th>Status</th></tr></thead><tbody>
+    ${shown.map(t => { const al = tdAlerts(t); return `<tr data-act="tdopen" data-id="${esc(t.id)}" style="cursor:pointer"><td><b>${esc(t.tender || '')}</b><div class="small muted">${esc([t.client, t.tenderNo].filter(Boolean).join(' · '))}</div>${al.map(([c, m]) => `<div class="small" style="color:${c === 'red' ? '#c0392b' : '#b26a00'}">⚠ ${esc(m)}</div>`).join('')}</td>
+      <td>${esc(t.kind || '')}${t.purpose ? `<div class="small muted">${esc(t.purpose)}</div>` : ''}</td><td style="text-align:right;white-space:nowrap">${fmtRM(t.amount)}</td><td style="white-space:nowrap">${esc(dmy(t.paidOn))}<div class="small muted">${esc([t.method, t.ref].filter(Boolean).join(' '))}</div></td>
+      <td style="white-space:nowrap">${esc(dmy(t.validUntil))}</td><td>${esc(t.result || '')}</td><td>${esc(t.status || 'With client')}${t.refundOn ? `<div class="small muted">${esc(dmy(t.refundOn))}${t.refundAmt ? ' · ' + fmtRM(t.refundAmt) : ''}</div>` : ''}</td></tr>`; }).join('')}
+  </tbody></table></div>` : `<div class="card empty"><p>No records yet${f !== 'all' ? ' in this list' : ''}.</p></div>`}`;
+}
+function tdForm(id){
+  const t = id ? (S.tenders || []).find(x => x.id === id) || {} : {kind: 'Earnest money', purpose: 'Tender', status: 'With client', result: 'Waiting for result', paidOn: today()};
+  const sel = (k, o) => `<select id="td_${k}">${o.map(v => `<option ${String(t[k] || '') === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  const inp = (k, type, ph) => `<input id="td_${k}" type="${type || 'text'}" value="${esc(t[k] || '')}"${ph ? ` placeholder="${esc(ph)}"` : ''}${type === 'number' ? ' step="0.01" inputmode="decimal"' : ''}>`;
+  const fld = (l, h, half, req) => `<div class="fld${half ? ' half' : ''}"><label>${l}${req ? ' <em>*</em>' : ''}</label>${h}</div>`;
+  showModal(`<div class="box" style="max-width:720px"><div class="mh"><div><div class="eyebrow">💰 Tender deposit</div><h3>${id ? esc(t.tender || 'Record') : 'New record'}</h3></div></div><div class="mb"><div class="fgrid">
+    ${fld('Tender / project name', inp('tender', 'text', 'e.g. Demolition works at Proton Shah Alam'), 0, 1)}
+    ${fld('Client', inp('client'), 1, 1)}${fld('Tender no.', inp('tenderNo'), 1)}
+    ${fld('Tender closing date', inp('closing', 'date'), 1)}${fld('Linked project (if awarded)', `<select id="td_projectId"><option value=""></option>${S.projects.map(p => `<option value="${esc(p.id)}" ${t.projectId === p.id ? 'selected' : ''}>${esc(p.code)} — ${esc(p.name || '')}</option>`).join('')}</select>`, 1)}
+    ${fld('Type', sel('kind', TD_KIND), 1, 1)}${fld('For', sel('purpose', TD_FOR), 1)}
+    ${fld('Amount (RM)', inp('amount', 'number'), 1, 1)}${fld('Paid / issued on', inp('paidOn', 'date'), 1, 1)}
+    ${fld('Paid by', sel('method', TD_HOW), 1)}${fld('Cheque / draft / BG / reference no.', inp('ref'), 1)}
+    ${fld('Bank / insurer', inp('bank'), 1)}${fld('Valid until (BG expiry)', inp('validUntil', 'date'), 1)}
+    ${fld('Tender result', sel('result', TD_RESULT), 1)}${fld('Status', sel('status', TD_STATUS), 1)}
+    ${fld('Refund requested on', inp('refundReq', 'date'), 1)}${fld('Refunded / returned on', inp('refundOn', 'date'), 1)}
+    ${fld('Amount refunded (RM)', inp('refundAmt', 'number'), 1)}${fld('Refund reference', inp('refundRef'), 1)}
+    ${fld('Remarks', `<textarea id="td_remarks" rows="3">${esc(t.remarks || '')}</textarea>`)}
+    ${id ? fld('Attachments (receipt, BG copy, letters)', `<div id="tdAtt" data-id="${esc(id)}" class="small muted">Loading…</div><input type="file" id="tdFile" accept="image/*,application/pdf" multiple style="margin-top:6px"><div class="hint">Pictures or PDF up to 700 KB each.</div>`) : `<div class="fld"><div class="hint">Save first, then attach the receipt or BG copy.</div></div>`}
+    ${id ? `<div class="fld small muted">Added by ${esc(S.names[t.by] || '—')}${t.at ? ' · ' + esc(fmtDT(t.at)) : ''}${t.updatedBy ? ' · last changed by ' + esc(S.names[t.updatedBy] || '') + ' ' + esc(fmtDT(t.updatedAt)) : ''}</div>` : ''}
+  </div></div><div class="mf">${id && (S.canAdmin || t.by === S.me) ? `<button class="btn ghost" data-act="tddel" data-id="${esc(id)}" style="color:#c0392b">Delete</button>` : ''}<button class="btn pri" data-act="tdsave" data-id="${esc(id || '')}">Save</button></div></div>`);
+  if(id) tdAttFill(id);
+}
+async function tdAttFill(id){ const box = $('#tdAtt'); if(!box) return;
+  try { const q = await S.db.collection('tenderAtt').where('tenderId', '==', id).get(); const L = q.docs.map(x => ({id: x.id, ...x.data()}));
+    box.innerHTML = L.length ? L.map(a => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><a href="#" data-act="tdattopen" data-id="${esc(a.id)}">📎 ${esc(a.name)}</a>${S.canAdmin || a.by === S.me ? `<button class="btn sm ghost" data-act="tdattdel" data-id="${esc(a.id)}" data-t="${esc(id)}">✕</button>` : ''}</div>`).join('') : 'No attachments yet.'; }
+  catch(e){ box.textContent = e && e.code === 'permission-denied' ? 'Not allowed yet — the admin needs to publish the latest Firebase rules.' : 'Could not load the attachments.'; } }
+async function tdSave(id, btn){
+  const v = k => ($('#td_' + k)?.value || '').trim(), rec = {};
+  ['tender', 'client', 'tenderNo', 'closing', 'projectId', 'kind', 'purpose', 'amount', 'paidOn', 'method', 'ref', 'bank', 'validUntil', 'result', 'status', 'refundReq', 'refundOn', 'refundAmt', 'refundRef', 'remarks'].forEach(k => rec[k] = v(k));
+  if(!rec.tender || !rec.client || !rec.amount || !rec.paidOn){ toast('Fill in the tender, client, amount and date paid.', true); return; }
+  rec.amount = numv(rec.amount); if(rec.refundAmt) rec.refundAmt = numv(rec.refundAmt);
+  if(rec.refundOn && /^(With client|Refund requested)$/.test(rec.status)) rec.status = 'Refunded / returned';
+  const now = new Date().toISOString(); btn.disabled = true;
+  try { if(id) await S.db.doc('tenders/' + id).update({...rec, updatedAt: now, updatedBy: S.me || null});
+    else { const ref = S.db.collection('tenders').doc(); await ref.set({...rec, by: S.me || null, at: now}); id = ref.id; }
+    closeModal(); toast('Saved'); tdForm(id); }
+  catch(e){ btn.disabled = false; dbErr(e); }
+}
+async function tdAttAdd(id, files){
+  for(const f of [...files].slice(0, 6)){
+    try { let blob = f; if(/^image\//.test(f.type)) blob = await compress(f, 1600, 0.75);
+      if(blob.size > 700000){ toast(`${f.name} is too big (max 700 KB) — make it smaller first.`, true); continue; }
+      const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+      await S.db.collection('tenderAtt').doc().set({tenderId: id, name: f.name, type: blob.type || f.type, data, by: S.me || null, at: new Date().toISOString()}); }
+    catch(e){ dbErr(e); } }
+  tdAttFill(id);
+}
+function tdCsv(){
+  const cols = [['tender', 'Tender / project'], ['client', 'Client'], ['tenderNo', 'Tender no.'], ['closing', 'Closing date'], ['kind', 'Type'], ['purpose', 'For'], ['amount', 'Amount (RM)'], ['paidOn', 'Paid / issued on'], ['method', 'Paid by'], ['ref', 'Reference no.'], ['bank', 'Bank / insurer'], ['validUntil', 'Valid until'], ['result', 'Result'], ['status', 'Status'], ['refundReq', 'Refund requested'], ['refundOn', 'Refunded on'], ['refundAmt', 'Amount refunded (RM)'], ['refundRef', 'Refund ref.'], ['remarks', 'Remarks']];
+  const dt = k => ['closing', 'paidOn', 'validUntil', 'refundReq', 'refundOn'].includes(k), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [cols.map(c => q(c[1])).join(','), ...(S.tenders || []).sort((a, b) => String(a.paidOn || '').localeCompare(String(b.paidOn || ''))).map(t => cols.map(([k]) => q(dt(k) ? dmy(t[k]) : t[k])).join(','))];
+  const u = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], {type: 'text/csv'})), l = document.createElement('a'); l.href = u; l.download = `Tender deposits ${today()}.csv`; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+function tenderCard(){
+  if(!S.canAdmin) return '';
+  const acc = (S.company && S.company.tender) || {};
+  const people = (S.users || []).filter(u => u.role === 'staff' && !isIntern(u.id)).sort((a, b) => String(S.names[a.id] || a.name || '').localeCompare(String(S.names[b.id] || b.name || '')));
+  return `<div class="card pad form" style="margin-top:16px"><b>💰 Tender deposits — who can see them</b><div class="small muted" style="margin:2px 0 10px">Earnest money, bank guarantees and deposits are seen only by admins and the staff ticked here. Interns, the programmer and sub-contractors never see them.</div>
+    ${people.length ? people.map(u => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line2,#eee)"><input type="checkbox" data-tendu="${esc(u.id)}" ${acc[u.id] === true ? 'checked' : ''}> <span><b>${esc(S.names[u.id] || u.name || u.email || '')}</b> <span class="small muted">${esc(u.email || '')}</span></span></label>`).join('') : '<div class="small muted">No staff yet.</div>'}</div>`;
+}
+document.addEventListener('change', async e => { const t = e.target; if(!t.dataset) return;
+  if(t.dataset.tendu && S.canAdmin){ const uid = t.dataset.tendu, on = t.checked; t.disabled = true;
+    try { await companyUpdate({['tender.' + uid]: on}); toast((S.names[uid] || 'Staff') + (on ? ' can now see tender deposits.' : ' can no longer see tender deposits.')); } catch(err){ t.checked = !on; dbErr(err); } t.disabled = false; return; }
+  if(t.id === 'tdFile' && t.files?.length){ const id = $('#tdAtt')?.dataset.id; if(id){ $('#tdAtt').textContent = 'Uploading…'; await tdAttAdd(id, t.files); t.value = ''; } } });
+document.addEventListener('input', e => { if(e.target.id === 'tdQ'){ S.tdQ = e.target.value; clearTimeout(S.tdQt); S.tdQt = setTimeout(() => { const pos = e.target.selectionStart; render(); const el = $('#tdQ'); if(el){ el.focus(); try { el.setSelectionRange(pos, pos); } catch(x){} } }, 250); } });
+
 /* ---------- confidential project files (LOA, contracts…): admins + staff on the company's authorised list only ---------- */
 // kept in their own Firestore area (secureFiles / secureChunks) so the rules can refuse everyone else
 const canSecret = () => !!(S.canAdmin || (S.myRole === 'staff' && !isIntern(S.me) && S.company && S.company.secure && S.company.secure[S.me] === true));
