@@ -3882,7 +3882,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 23 Dec 2026 (${APP_VER}) · 📄 Summary PDF of retention, bonds, tender deposits and earnest money</div>
+  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 23 Dec 2026 (${APP_VER}) · Summary PDF: letterhead fixed, Sadhana green tables</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5606,7 +5606,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z125';
+const APP_VER = 'Z126';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -9163,14 +9163,14 @@ async function tdSummaryPDF(o){
   const L0 = (S.tenders || []).filter(t => o.held === 'all' || tdOpen(t)), inProj = p => { const st = p.status || 'Active'; return o.proj === 'run' ? st === 'Active' : o.proj === 'done' ? st === 'Completed' : st !== 'On hold' || true; };
   const projOk = t => { const p = projById(t.projectId); return p ? inProj(p) : o.proj === 'all'; };
   const R = v => fmtRM(v).replace(/^RM\s*/, ''), note = t => tdAlerts(t).map(a => a[1]).join('; ');
-  const head = {fillColor: [31, 56, 100], textColor: 255, fontStyle: 'bold', fontSize: 8, halign: 'center', valign: 'middle'};
-  const base = {theme: 'grid', styles: {fontSize: 8, cellPadding: 1.6, lineColor: [120, 120, 120], lineWidth: 0.15, valign: 'top', overflow: 'linebreak'}, headStyles: head, footStyles: {fillColor: [235, 238, 245], textColor: 20, fontStyle: 'bold', fontSize: 8}, margin: {left: L, right: L, top: 16, bottom: 14}};
+  const head = {fillColor: GREEN_HEAD, textColor: INK, fontStyle: 'bold', fontSize: 8, halign: 'center', valign: 'middle', lineColor: GRID, lineWidth: 0.15};
+  const base = {theme: 'grid', styles: {fontSize: 8, cellPadding: 1.6, lineColor: GRID, lineWidth: 0.15, valign: 'top', overflow: 'linebreak', textColor: INK}, headStyles: head, footStyles: {fillColor: [226, 239, 218], textColor: INK, fontStyle: 'bold', fontSize: 8, lineColor: GRID, lineWidth: 0.15}, margin: {left: L, right: L, top: 16, bottom: 14}};
   let y = 12;
-  try { const lh = await letterheadData(); const h = CW * lh.h / lh.w; doc.addImage(lh.url, 'JPEG', L, y, CW, Math.min(h, 34)); y += Math.min(h, 34) + 4; } catch(e){ doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(c.name || '', L, y + 4); y += 10; }
+  try { const lh = await letterheadData(); const lw = Math.min(CW, 190), h = lw * lh.h / lh.w; doc.addImage(lh.url, 'JPEG', (W - lw) / 2, y - 4, lw, h); y += h + 1; doc.setDrawColor(...GREEN_LINE); doc.setLineWidth(0.5); doc.line(L, y, W - L, y); y += 6; } catch(e){ doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(c.name || '', L, y + 4); y += 10; }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('SUMMARY OF RETENTION, BONDS & TENDER DEPOSITS', W / 2, y, {align: 'center'}); y += 5.5;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
   doc.text(`As at ${dmy(td)}  ·  Projects: ${o.proj === 'run' ? 'on-going' : o.proj === 'done' ? 'completed' : 'on-going and completed'}  ·  ${o.held === 'all' ? 'Including returned / closed records' : 'Amounts still held'}  ·  Prepared by ${S.names[S.me] || ''}`, W / 2, y, {align: 'center'}); y += 6;
-  const sec = (no, title) => { if(y > 160){ doc.addPage(); y = 16; } doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(31, 56, 100); doc.text(`${no}. ${title}`, L, y); doc.setTextColor(0); y += 2; };
+  const sec = (no, title) => { if(y > 160){ doc.addPage(); y = 16; } doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...GREEN_LINE); doc.text(`${no}. ${title}`, L, y); doc.setTextColor(0); y += 2; };
   const table = (h, body, foot, colStyles) => { doc.autoTable({...base, rowPageBreak: 'avoid', startY: y, head: [h], body: body.length ? body : [[{content: 'None', colSpan: h.length, styles: {halign: 'center', textColor: 120}}]], foot: body.length && foot ? [fr(foot)] : undefined, showFoot: 'lastPage', columnStyles: colStyles}); y = doc.lastAutoTable.finalY + 7; };
   const money = {halign: 'right'}, ctr = {halign: 'center'}, fr = row => row.map(v => /^-?[\d,]+\.\d\d$/.test(String(v)) ? {content: v, styles: {halign: 'right'}} : v);
   // groups
