@@ -2313,7 +2313,7 @@ function homeView(){
 
   return `
   <div class="pagehead"><div><div class="eyebrow">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div><h1>Projects</h1></div><div class="sp"></div>
-    ${canTender() ? `<button class="btn" data-act="nav" data-v="tenders">💰 Tender deposits${tdTasksOpen().length ? ` <span class="nbadge" style="position:static;margin-left:4px">${tdTasksOpen().length}</span>` : ''}</button>` : ''}${S.canWrite && !intern() ? `<button class="btn pri" data-act="newproj">+ New project</button>` : ''}</div>
+    ${canTender() ? `<button class="btn" data-act="nav" data-v="tenders">💰 Bonds, retention &amp; tenders${tdHomeCount() ? ` <span class="nbadge" style="position:static;margin-left:4px">${tdHomeCount()}</span>` : ''}</button>` : ''}${S.canWrite && !intern() ? `<button class="btn pri" data-act="newproj">+ New project</button>` : ''}</div>
   ${installBanner()}
   ${(() => { const fr = S.canAdmin ? S.docs.filter(x => x.fixReq) : [], fo = S.docs.filter(x => x.fixOk && x.fixOk.by === S.me && projOpen(x.projectId));
     const card = (t, L, sub) => L.length ? `<div class="card actcard" style="margin-bottom:16px"><div class="sechead"><h3>${t}</h3><div class="sp"></div><span class="nbadge" style="font-size:13px;height:22px;line-height:22px;min-width:22px">${L.length}</span></div><div class="list">${L.map(x => `<div class="it" data-act="open" data-id="${esc(x.id)}" style="cursor:pointer;flex-wrap:wrap"><span class="pill type">${esc(TT(x).code)}</span><div class="t" style="white-space:normal"><b style="font-weight:500">${esc(x.number)} · ${esc(docTitle(x))}</b><span>${sub(x)}</span></div><span class="small">Open ›</span></div>`).join('')}</div></div>` : '';
@@ -3882,7 +3882,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 22 Dec 2026 (${APP_VER}) · 📌 Task: upload BG, cheques & performance bond for each running project</div>
+  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 23 Dec 2026 (${APP_VER}) · 💰 Bonds, retention & tenders — projects (retention, performance bond) and tenders (deposit, earnest money)</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5606,7 +5606,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z123';
+const APP_VER = 'Z124';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -7390,8 +7390,12 @@ document.addEventListener('click', async e => {
     case 'tddel': if(confirm('Delete this record and its attachments?')){ try { const q = await S.db.collection('tenderAtt').where('tenderId', '==', el.dataset.id).get(); for(const x of q.docs) await x.ref.delete(); await S.db.doc('tenders/' + el.dataset.id).delete(); closeModal(); toast('Deleted'); } catch(e){ dbErr(e); } } break;
     case 'tdattopen': { e.preventDefault(); try { const r = await S.db.doc('tenderAtt/' + el.dataset.id).get(); if(!r.exists) break; const a = r.data(), b = await (await fetch(a.data)).blob(), u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.target = '_blank'; l.download = a.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch(err){ dbErr(err); } break; }
     case 'tdattdel': if(confirm('Remove this attachment?')){ try { await S.db.doc('tenderAtt/' + el.dataset.id).delete(); const q = await S.db.collection('tenderAtt').where('tenderId', '==', el.dataset.t).get(); const t = (S.tenders || []).find(x => x.id === el.dataset.t); if(t) t.att = q.docs.length; await S.db.doc('tenders/' + el.dataset.t).update({att: q.docs.length}).catch(() => {}); tdAttFill(el.dataset.t); } catch(err){ dbErr(err); } } break;
-    case 'tdtask': { const p = projById(el.dataset.p); if(!p || !canTender()) break; const pb = el.dataset.k === 'pb';
-      tdForm(null, {projectId: p.id, tender: p.name || p.code, client: p.client || '', kind: 'Bank guarantee', purpose: pb ? 'Performance' : 'Other', method: 'Bank guarantee', result: 'Awarded', paidOn: ''}); break; }
+    case 'tdtask': { const p = projById(el.dataset.p); if(!p || !canTender()) break; const k = el.dataset.k, base = {projectId: p.id, tender: p.name || p.code, client: p.client || '', result: 'Awarded'};
+      if(k === 'ret'){ const c = projRetention(p.id); tdForm(null, {...base, kind: 'Retention', purpose: 'Retention', method: 'Retention', amount: c ? Math.round(c.held * 100) / 100 : '', paidOn: c ? c.date : '', ref: c ? c.doc.number : '', dlpMonths: '12'}); }
+      else tdForm(null, {...base, kind: 'Bank guarantee', purpose: k === 'pb' ? 'Performance' : 'Other', method: 'Bank guarantee', paidOn: ''}); break; }
+    case 'tdtab': S.tdTab = el.dataset.t; render(); break;
+    case 'tdpf': S.tdPf = el.dataset.f; render(); break;
+    case 'tdnewk': if(canTender()) tdForm(null, {kind: el.dataset.k, purpose: 'Tender', method: el.dataset.k === 'Earnest money' ? 'Bank draft' : 'Online transfer'}); break;
     case 'tdna': { const p = projById(el.dataset.p); if(!p || !S.canAdmin) break; try { await S.db.doc('projects/' + p.id).update({bondNA: p.bondNA ? null : {by: S.me, at: new Date().toISOString()}}); toast(p.bondNA ? 'Performance bond needed again' : 'Marked as not required'); } catch(e){ dbErr(e); } break; }
     case 'askclaude': if(ownerMe()) askClaudeForm(el.dataset.p); break;
     case 'acchip': { const t = $('#acAsk'), k = AC_KINDS[+el.dataset.i]; if(t && k){ t.value = k[1]; t.focus(); } acSize(S.view?.id); break; }
@@ -9063,11 +9067,11 @@ function startData(){
 
 /* ---------- 💰 Tender deposits: earnest money, bank guarantees, deposits (admins + staff on settings/company.tender only) ---------- */
 const canTender = () => !!(S.canAdmin || (S.myRole === 'staff' && !isIntern(S.me) && S.company && S.company.tender && S.company.tender[S.me] === true));
-const TD_KIND = ['Earnest money', 'Bank guarantee', 'Deposit'];
+const TD_KIND = ['Tender deposit', 'Earnest money', 'Bank guarantee', 'Insurance guarantee', 'Retention', 'Cheque', 'Deposit'];
 const TD_FOR = ['Tender', 'Performance', 'Advance payment', 'Retention', 'Utility / authority', 'Other'];
-const TD_HOW = ['Bank draft', 'Cheque', 'Online transfer', 'Bank guarantee', 'Insurance guarantee', 'Cash'];
+const TD_HOW = ['Bank draft', 'Cheque', 'Online transfer', 'Bank guarantee', 'Insurance guarantee', 'Cash', 'Retention'];
 const TD_RESULT = ['Waiting for result', 'Awarded', 'Not awarded', 'Cancelled'];
-const TD_STATUS = ['With client', 'Refund requested', 'Refunded / returned', 'Forfeited', 'Extended', 'Converted'];
+const TD_STATUS = ['With client', 'Refund requested', 'Partly released', 'Refunded / returned', 'Forfeited', 'Extended', 'Converted'];
 const tdOpen = t => !/^(Refunded|Forfeited|Converted)/.test(t.status || 'With client');
 function startTenders(){
   const ok = canTender();
@@ -9081,46 +9085,84 @@ const tdOf = pid => (S.tenders || []).filter(t => t.projectId === pid);
 const tdPB = pid => tdOf(pid).filter(t => t.purpose === 'Performance');
 function tdTask(p){ if(p.bondNA) return 'na'; const pb = tdPB(p.id); if(!pb.length) return 'none'; return pb.some(t => (t.att || 0) > 0) ? 'done' : 'nocopy'; }
 const tdTasksOpen = () => canTender() ? tdRunning().filter(p => ['none', 'nocopy'].includes(tdTask(p))) : [];
+const tdHomeCount = () => canTender() ? tdTasksOpen().length + S.projects.filter(p => ['due', 'record'].includes(tdRetState(p))).length + (S.tenders || []).filter(t => tdIsTender(t) && tdAlerts(t).length).length : 0;
 async function tdAttCounts(){ if(S.tdCounting) return; const L = (S.tenders || []).filter(t => t.att == null); if(!L.length) return; S.tdCounting = true;
   for(const t of L){ try { const q = await S.db.collection('tenderAtt').where('tenderId', '==', t.id).get(); t.att = q.docs.length; await S.db.doc('tenders/' + t.id).update({att: t.att}); } catch(e){ t.att = t.att ?? 0; } }
   S.tdCounting = false; if(S.view?.name === 'tenders') softRender(); }
-function tdTaskCard(){
-  const L = tdRunning(); if(!L.length) return '';
-  const open = L.filter(p => ['none', 'nocopy'].includes(tdTask(p))).length;
-  return `<div class="card pad" style="margin:0 0 14px${open ? ';border-color:#e08e0b' : ''}"><div class="sechead" style="flex-wrap:wrap;row-gap:4px"><h3 style="margin:0">📌 Running projects — upload BG, cheques &amp; performance bond</h3><span class="small ${open ? '' : 'muted'}" style="${open ? 'color:#b26a00;font-weight:600' : ''}">${open ? open + ' to do' : '✓ All done'}</span></div>
-    <div class="small muted" style="margin:2px 0 8px">Each running project needs its performance bond recorded here with a copy (picture or PDF). Add any other bank guarantee or cheque for the project too.</div>
-    ${L.map(p => { const st = tdTask(p), pb = tdPB(p.id), other = tdOf(p.id).filter(t => t.purpose !== 'Performance');
-      return `<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:200px"><b>${esc(p.code || '')}</b> <span class="small muted">${esc(p.name || '')}</span>
-        <div class="small" style="margin-top:2px">${st === 'done' ? `<span style="color:#1e7d32">✓ Performance bond</span> — ${pb.map(t => `${fmtRM(t.amount)}${t.validUntil ? ', valid until ' + esc(dmy(t.validUntil)) : ''}`).join('; ')}` : st === 'nocopy' ? `<span style="color:#b26a00">⚠ Performance bond recorded — copy not uploaded yet</span>` : st === 'na' ? `<span class="muted">Performance bond not required</span>` : `<span style="color:#b26a00">⚠ Performance bond not uploaded</span>`}
-        ${other.length ? ` · ${other.length} other BG / cheque record(s)` : ''}</div></div>
-        <div class="row" style="gap:6px;flex-wrap:wrap">${st === 'nocopy' ? `<button class="btn sm pri" data-act="tdopen" data-id="${esc(pb[0].id)}">📷 Upload copy</button>` : st === 'none' ? `<button class="btn sm pri" data-act="tdtask" data-p="${esc(p.id)}" data-k="pb">+ Performance bond</button>` : ''}
-          <button class="btn sm" data-act="tdtask" data-p="${esc(p.id)}" data-k="other">+ BG / cheque</button>
-          ${S.canAdmin && st !== 'done' ? `<button class="btn sm ghost" data-act="tdna" data-p="${esc(p.id)}">${st === 'na' ? 'Needed after all' : 'Not required'}</button>` : ''}</div></div>`; }).join('')}</div>`;
-}
 function tdAlerts(t){ const a = [], td = today();
   if(tdOpen(t) && t.validUntil){ const n = Math.round((new Date(t.validUntil) - new Date(td)) / 864e5); if(n < 0) a.push(['red', `Expired ${-n} day(s) ago`]); else if(n <= 30) a.push(['amber', `Expires in ${n} day(s)`]); }
   if(tdOpen(t) && /^(Not awarded|Cancelled)/.test(t.result || '') && !/^Refund requested/.test(t.status || '')) a.push(['amber', 'Ask for the refund']);
+  if(tdOpen(t) && tdIsRet(t) && tdDlpEnd(t) && !/^Refund requested/.test(t.status || '')){ const n = Math.round((new Date(tdDlpEnd(t)) - new Date(td)) / 864e5);
+    if(n <= 0) a.push(['red', 'DLP ended — claim the retention release']); else if(n <= 30) a.push(['amber', `DLP ends in ${n} day(s) — prepare the release claim`]); }
   return a; }
+// what each record is for
+const tdIsRet = t => t.kind === 'Retention' || t.purpose === 'Retention';
+const tdIsBond = t => !tdIsRet(t) && t.purpose === 'Performance';
+const tdIsTender = t => !tdIsRet(t) && (t.purpose === 'Tender' || t.kind === 'Tender deposit' || (t.kind === 'Earnest money' && !t.projectId));
+const tdDlpEnd = t => t.dlpEnd || (t.dlpStart && t.dlpMonths ? addMonths(t.dlpStart, +t.dlpMonths) : '');
+function addMonths(v, m){ const d = new Date(v + 'T00:00:00'); if(isNaN(d)) return ''; const day = d.getDate(); d.setMonth(d.getMonth() + m); if(d.getDate() < day) d.setDate(0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// retention from the project's claims: held now (latest claim) and after the final claim (half released)
+function projRetention(pid){
+  const pcs = S.docs.filter(d => d.type === 'PC' && d.projectId === pid && !d.deleted).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+  if(!pcs.length) return null; const fin = pcs.filter(d => d.data?.kind === 'Final progress claim').pop(), last = pcs[pcs.length - 1];
+  try { const c = claimCalc(fin || last); return {final: !!fin, doc: fin || last, held: c.ret, full: c.retFull, sum: c.sum, date: (fin || last).data?.date || ''}; } catch(e){ return null; }
+}
+const tdProjects = f => S.projects.filter(p => { const st = p.status || 'Active'; return f === 'done' ? st === 'Completed' : f === 'all' ? true : st === 'Active'; }).sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
+function tdRetState(p){ const rec = tdOf(p.id).filter(tdIsRet), calc = projRetention(p.id);
+  if(rec.some(t => /^Refunded/.test(t.status || ''))) return 'released';
+  if(rec.length) return rec.some(t => tdAlerts(t).length) ? 'due' : 'held';
+  return calc && calc.final ? 'record' : 'none'; }
 function tendersView(){
   if(!canTender()) return `<div class="card pad">You don't have access to tender deposits. Ask the admin.</div>`;
-  const L = (S.tenders || []).slice(), f = S.tdFilter || 'open', q = String(S.tdQ || '').toLowerCase();
-  const shown = L.filter(t => (f === 'all' || (f === 'open' ? tdOpen(t) : !tdOpen(t))) && (!q || [t.tender, t.client, t.tenderNo, t.ref, t.bank, t.kind].join(' ').toLowerCase().includes(q)))
+  setTimeout(tdAttCounts, 0);
+  const tab = S.tdTab || 'proj', L = S.tenders || [];
+  const sumOf = arr => arr.filter(tdOpen).reduce((a, t) => a + numv(t.amount) - (/^Partly/.test(t.status || '') ? numv(t.refundAmt) : 0), 0);
+  const kpi = (l, v, sub, warn) => `<div class="card pad"${warn ? ' style="border-color:#e08e0b"' : ''}><div class="eyebrow">${l}</div><b style="font-size:20px">${v}</b><div class="small muted">${sub}</div></div>`;
+  const head = `<div class="pagehead"><div><div class="eyebrow">🔒 Tender access only</div><h1>💰 Bonds, retention &amp; tender deposits</h1><div class="muted small">Retention and performance bonds for our projects, and the deposits and earnest money for tenders.</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="tdcsv">⤓ Excel (CSV)</button></div></div>
+    ${S.tdBlocked ? `<div class="card pad" style="border-color:#c0392b">Not allowed yet — the admin needs to publish the latest Firebase rules.</div>` : ''}
+    <div class="tabs" style="margin:12px 0">${[['proj', '🏗 Projects — retention & bonds'], ['tender', '📄 Tenders — deposits & earnest money'], ['all', '📋 All records']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tdtab" data-t="${k}">${l}</button>`).join('')}</div>`;
+  if(tab === 'proj'){
+    const f = S.tdPf || 'run', P = tdProjects(f), retRecs = L.filter(tdIsRet), bonds = L.filter(tdIsBond);
+    const retCalcHeld = S.projects.filter(p => !retRecs.some(t => t.projectId === p.id)).reduce((a, p) => a + ((projRetention(p.id) || {}).held || 0), 0);
+    const bondTodo = tdTasksOpen().length, retDue = S.projects.filter(p => tdRetState(p) === 'due').length;
+    return head + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
+      ${kpi('Retention held', fmtRM(sumOf(retRecs) + retCalcHeld), `${retRecs.filter(tdOpen).length} recorded · rest from claims`)}${kpi('Performance bonds / BG', fmtRM(sumOf(bonds)), bonds.filter(tdOpen).length + ' with client')}
+      ${kpi('Retention to claim', retDue, 'defects liability period ended / ending', retDue)}${kpi('Bonds to upload', bondTodo, 'running projects without a bond copy', bondTodo)}</div>
+      <div class="tabs" style="margin:0 0 10px">${[['run', 'On-going'], ['done', 'Completed'], ['all', 'All']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="tdpf" data-f="${k}">${l}</button>`).join('')}</div>
+      ${P.length ? `<div class="card" style="overflow-x:auto"><table class="tbl tdtbl" style="width:100%"><thead><tr><th>Project</th><th>Retention sum</th><th>Performance bond / BG</th></tr></thead><tbody>${P.map(p => tdProjRow(p)).join('')}</tbody></table></div>` : `<div class="card empty"><p>No ${f === 'done' ? 'completed' : f === 'run' ? 'on-going' : ''} projects.</p></div>`}`;
+  }
+  if(tab === 'tender'){
+    const T = L.filter(tdIsTender), dep = T.filter(t => t.kind !== 'Earnest money'), em = T.filter(t => t.kind === 'Earnest money'), att = T.filter(t => tdAlerts(t).length).length;
+    return head + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
+      ${kpi('Tender deposits held', fmtRM(sumOf(dep)), dep.filter(tdOpen).length + ' record(s)')}${kpi('Earnest money held', fmtRM(sumOf(em)), em.filter(tdOpen).length + ' record(s)')}${kpi('Needs attention', att, 'refund to ask / expiring', att)}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="tdnewk" data-k="Tender deposit">+ Tender deposit</button><button class="btn pri" data-act="tdnewk" data-k="Earnest money">+ Earnest money</button></div>
+      ${tdList(T)}`;
+  }
+  return head + `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="tdnew">+ New record</button></div>${tdList(L)}`;
+}
+function tdProjRow(p){
+  const ret = tdOf(p.id).filter(tdIsRet), calc = projRetention(p.id), st = tdTask(p), pb = tdPB(p.id), other = tdOf(p.id).filter(t => !tdIsRet(t) && !tdIsBond(t)), done = (p.status || 'Active') !== 'Active';
+  const line = (t, what) => { const al = tdAlerts(t); return `<div class="small" style="margin:3px 0"><a href="#" data-act="tdopen" data-id="${esc(t.id)}"><b>${fmtRM(t.amount)}</b></a> ${esc(what(t))} · <span class="${tdOpen(t) ? '' : 'muted'}">${esc(t.status || 'With client')}</span>${(t.att || 0) > 0 ? ' · 📎' + t.att : ' · <span style="color:#b26a00">no copy</span>'}${al.map(([c, m]) => `<div style="color:${c === 'red' ? '#c0392b' : '#b26a00'}">⚠ ${esc(m)}</div>`).join('')}</div>`; };
+  const retCell = ret.length ? ret.map(t => line(t, t => (tdDlpEnd(t) ? 'DLP ends ' + dmy(tdDlpEnd(t)) : 'DLP end not set') + (t.refundOn ? ' · released ' + dmy(t.refundOn) : ''))).join('')
+    : calc ? `<div class="small">${calc.final ? `<b>${fmtRM(calc.held)}</b> held after the final claim (${esc(calc.doc.number || '')})` : `<b>${fmtRM(calc.held)}</b> held to date — ${esc(calc.doc.number || '')}`}</div>${calc.final ? '<div class="small" style="color:#b26a00">⚠ Record it with the DLP dates</div>' : ''}` : '<div class="small muted">No claims yet</div>';
+  const bondCell = (pb.length ? pb.map(t => line(t, t => (t.kind || 'BG') + (t.validUntil ? ' · valid until ' + dmy(t.validUntil) : ''))).join('') : st === 'na' ? '<div class="small muted">Not required</div>' : `<div class="small" style="color:${done ? 'var(--muted)' : '#b26a00'}">${done ? 'No bond recorded' : '⚠ Performance bond not uploaded'}</div>`)
+    + (other.length ? `<div class="small muted" style="margin-top:4px">Other: ${other.map(t => `<a href="#" data-act="tdopen" data-id="${esc(t.id)}">${esc(t.kind || '')} ${fmtRM(t.amount)}</a>`).join(', ')}</div>` : '');
+  return `<tr><td style="min-width:170px"><b>${esc(p.code || '')}</b><div class="small muted">${esc(p.name || '')}</div><div class="small ${done ? 'muted' : ''}">${esc(p.status || 'Active')}</div></td>
+    <td style="min-width:220px">${retCell}<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-act="tdtask" data-p="${esc(p.id)}" data-k="ret">+ Retention</button></div></td>
+    <td style="min-width:220px">${bondCell}<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${!pb.length && st !== 'na' ? `<button class="btn sm pri" data-act="tdtask" data-p="${esc(p.id)}" data-k="pb">+ Performance bond</button>` : st === 'nocopy' ? `<button class="btn sm pri" data-act="tdopen" data-id="${esc(pb[0].id)}">📷 Upload copy</button>` : ''}<button class="btn sm" data-act="tdtask" data-p="${esc(p.id)}" data-k="other">+ BG / cheque</button>${S.canAdmin && !pb.length ? `<button class="btn sm ghost" data-act="tdna" data-p="${esc(p.id)}">${st === 'na' ? 'Needed after all' : 'Not required'}</button>` : ''}</div></td></tr>`;
+}
+function tdList(L){
+  const f = S.tdFilter || 'open', q = String(S.tdQ || '').toLowerCase();
+  const shown = L.filter(t => (f === 'all' || (f === 'open' ? tdOpen(t) : !tdOpen(t))) && (!q || [t.tender, t.client, t.tenderNo, t.ref, t.bank, t.kind, (projById(t.projectId) || {}).code].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => String(b.paidOn || '').localeCompare(String(a.paidOn || '')));
-  const open = L.filter(tdOpen), sum = k => open.filter(t => t.kind === k).reduce((a, t) => a + numv(t.amount), 0), alerts = open.filter(t => tdAlerts(t).length);
-  return `<div class="pagehead"><div><div class="eyebrow">🔒 Tender access only</div><h1>💰 Tender deposits</h1><div class="muted small">Earnest money, bank guarantees and deposits for the tenders and projects we take part in.</div></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="tdcsv">⤓ Excel (CSV)</button><button class="btn pri" data-act="tdnew">+ New record</button></div></div>
-  ${S.tdBlocked ? `<div class="card pad" style="border-color:#c0392b">Not allowed yet — the admin needs to publish the latest Firebase rules.</div>` : ''}
-  ${(setTimeout(tdAttCounts, 0), '')}<div style="margin-top:12px">${tdTaskCard()}</div>
-  <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">
-    ${TD_KIND.map(k => `<div class="card pad"><div class="eyebrow">${esc(k)} held</div><b style="font-size:20px">${fmtRM(sum(k))}</b><div class="small muted">${open.filter(t => t.kind === k).length} record(s)</div></div>`).join('')}
-    <div class="card pad"${alerts.length ? ' style="border-color:#e08e0b"' : ''}><div class="eyebrow">Needs attention</div><b style="font-size:20px">${alerts.length}</b><div class="small muted">expiring / refund to ask</div></div></div>
-  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><div class="tabs" style="margin:0">${[['open', 'Still held'], ['closed', 'Returned / closed'], ['all', 'All']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="tdf" data-f="${k}">${l}</button>`).join('')}</div>
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><div class="tabs" style="margin:0">${[['open', 'Still held'], ['closed', 'Returned / closed'], ['all', 'All']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="tdf" data-f="${k}">${l}</button>`).join('')}</div>
     <input id="tdQ" placeholder="Search tender, client, no., bank…" value="${esc(S.tdQ || '')}" style="flex:1;min-width:180px"></div>
   ${shown.length ? `<div class="card" style="overflow-x:auto"><table class="tbl tdtbl" style="width:100%"><thead><tr><th>Tender / project</th><th>Type</th><th style="text-align:right">Amount</th><th>Paid / issued</th><th>Valid until</th><th>Result</th><th>Status</th></tr></thead><tbody>
-    ${shown.map(t => { const al = tdAlerts(t); return `<tr data-act="tdopen" data-id="${esc(t.id)}" style="cursor:pointer"><td><b>${esc(t.tender || '')}</b><div class="small muted">${esc([t.client, t.tenderNo].filter(Boolean).join(' · '))}</div>${al.map(([c, m]) => `<div class="small" style="color:${c === 'red' ? '#c0392b' : '#b26a00'}">⚠ ${esc(m)}</div>`).join('')}</td>
+    ${shown.map(t => { const al = tdAlerts(t); return `<tr data-act="tdopen" data-id="${esc(t.id)}" style="cursor:pointer"><td><b>${esc(t.tender || (projById(t.projectId) || {}).name || '')}</b><div class="small muted">${esc([t.client, t.tenderNo].filter(Boolean).join(' · '))}</div>${al.map(([c, m]) => `<div class="small" style="color:${c === 'red' ? '#c0392b' : '#b26a00'}">⚠ ${esc(m)}</div>`).join('')}</td>
       <td>${esc(t.kind || '')}${t.purpose ? `<div class="small muted">${esc(t.purpose)}</div>` : ''}</td><td style="text-align:right;white-space:nowrap">${fmtRM(t.amount)}</td><td style="white-space:nowrap">${esc(dmy(t.paidOn))}<div class="small muted">${esc([t.method, t.ref].filter(Boolean).join(' '))}</div></td>
-      <td style="white-space:nowrap">${esc(dmy(t.validUntil))}</td><td>${esc(t.result || '')}</td><td>${esc(t.status || 'With client')}${t.refundOn ? `<div class="small muted">${esc(dmy(t.refundOn))}${t.refundAmt ? ' · ' + fmtRM(t.refundAmt) : ''}</div>` : ''}</td></tr>`; }).join('')}
-  </tbody></table></div>` : `<div class="card empty"><p>No records yet${f !== 'all' ? ' in this list' : ''}.</p></div>`}`;
+      <td style="white-space:nowrap">${esc(dmy(t.validUntil || tdDlpEnd(t)))}</td><td>${esc(t.result || '')}</td><td>${esc(t.status || 'With client')}${t.refundOn ? `<div class="small muted">${esc(dmy(t.refundOn))}${t.refundAmt ? ' · ' + fmtRM(t.refundAmt) : ''}</div>` : ''}</td></tr>`; }).join('')}
+  </tbody></table></div>` : `<div class="card empty"><p>No records${f !== 'all' ? ' in this list' : ''}.</p></div>`}`;
 }
 function tdForm(id, pre){
   const t = id ? (S.tenders || []).find(x => x.id === id) || {} : {kind: 'Earnest money', purpose: 'Tender', status: 'With client', result: 'Waiting for result', paidOn: today(), ...(pre || {})};
@@ -9135,9 +9177,10 @@ function tdForm(id, pre){
     ${fld('Amount (RM)', inp('amount', 'number'), 1, 1)}${fld('Paid / issued on', inp('paidOn', 'date'), 1, 1)}
     ${fld('Paid by', sel('method', TD_HOW), 1)}${fld('Cheque / draft / BG / reference no.', inp('ref'), 1)}
     ${fld('Bank / insurer', inp('bank'), 1)}${fld('Valid until (BG expiry)', inp('validUntil', 'date'), 1)}
-    ${fld('Tender result', sel('result', TD_RESULT), 1)}${fld('Status', sel('status', TD_STATUS), 1)}
-    ${fld('Refund requested on', inp('refundReq', 'date'), 1)}${fld('Refunded / returned on', inp('refundOn', 'date'), 1)}
-    ${fld('Amount refunded (RM)', inp('refundAmt', 'number'), 1)}${fld('Refund reference', inp('refundRef'), 1)}
+    ${tdIsRet(t) ? `${fld('Defects liability period starts (CPC / CMGD date)', inp('dlpStart', 'date'), 1)}${fld('Defects liability period (months)', inp('dlpMonths', 'number'), 1)}${fld('Defects liability period ends', inp('dlpEnd', 'date') + '<div class="hint">Leave empty — worked out from the start date and months.</div>', 1)}${fld('Final account / CMGD reference', inp('finalRef'), 1)}` : ''}
+    ${tdIsRet(t) ? '' : fld('Tender result', sel('result', TD_RESULT), 1)}${fld('Status', sel('status', TD_STATUS), 1)}
+    ${fld(tdIsRet(t) ? 'Release claimed on' : 'Refund requested on', inp('refundReq', 'date'), 1)}${fld(tdIsRet(t) ? 'Released / paid on' : 'Refunded / returned on', inp('refundOn', 'date'), 1)}
+    ${fld(tdIsRet(t) ? 'Amount released (RM)' : 'Amount refunded (RM)', inp('refundAmt', 'number'), 1)}${fld(tdIsRet(t) ? 'Payment reference' : 'Refund reference', inp('refundRef'), 1)}
     ${fld('Remarks', `<textarea id="td_remarks" rows="3">${esc(t.remarks || '')}</textarea>`)}
     ${fld('Pictures & attachments (receipt, BG copy, letters)', `<div id="tdAtt" data-id="${esc(id || '')}" class="small muted">${id ? 'Loading…' : ''}</div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><label class="btn sm" style="cursor:pointer">📷 Take photo<input type="file" class="tdFile" accept="image/*" capture="environment" style="display:none"></label><label class="btn sm" style="cursor:pointer">🖼 Choose pictures / PDF<input type="file" class="tdFile" accept="image/*,application/pdf" multiple style="display:none"></label></div>
@@ -9158,7 +9201,9 @@ async function tdAttFill(id){ const box = $('#tdAtt'); if(!box) return;
   catch(e){ box.textContent = e && e.code === 'permission-denied' ? 'Not allowed yet — the admin needs to publish the latest Firebase rules.' : 'Could not load the attachments.'; } }
 async function tdSave(id, btn){
   const v = k => ($('#td_' + k)?.value || '').trim(), rec = {};
-  ['tender', 'client', 'tenderNo', 'closing', 'projectId', 'kind', 'purpose', 'amount', 'paidOn', 'method', 'ref', 'bank', 'validUntil', 'result', 'status', 'refundReq', 'refundOn', 'refundAmt', 'refundRef', 'remarks'].forEach(k => rec[k] = v(k));
+  ['tender', 'client', 'tenderNo', 'closing', 'projectId', 'kind', 'purpose', 'amount', 'paidOn', 'method', 'ref', 'bank', 'validUntil', 'result', 'status', 'refundReq', 'refundOn', 'refundAmt', 'refundRef', 'remarks', 'dlpStart', 'dlpMonths', 'dlpEnd', 'finalRef'].forEach(k => { if($('#td_' + k)) rec[k] = v(k); });
+  if(rec.dlpStart && rec.dlpMonths && !rec.dlpEnd) rec.dlpEnd = addMonths(rec.dlpStart, +rec.dlpMonths);
+  if(rec.refundOn && rec.refundAmt && numv(rec.refundAmt) < numv(rec.amount) && /^(With client|Refund requested)$/.test(rec.status)) rec.status = 'Partly released';
   if(!rec.tender || !rec.client || !rec.amount || !rec.paidOn){ toast('Fill in the tender, client, amount and date paid.', true); return; }
   rec.amount = numv(rec.amount); if(rec.refundAmt) rec.refundAmt = numv(rec.refundAmt);
   if(rec.refundOn && /^(With client|Refund requested)$/.test(rec.status)) rec.status = 'Refunded / returned';
@@ -9179,8 +9224,8 @@ async function tdAttAdd(id, files){
   tdAttFill(id);
 }
 function tdCsv(){
-  const cols = [['tender', 'Tender / project'], ['client', 'Client'], ['tenderNo', 'Tender no.'], ['closing', 'Closing date'], ['kind', 'Type'], ['purpose', 'For'], ['amount', 'Amount (RM)'], ['paidOn', 'Paid / issued on'], ['method', 'Paid by'], ['ref', 'Reference no.'], ['bank', 'Bank / insurer'], ['validUntil', 'Valid until'], ['result', 'Result'], ['status', 'Status'], ['refundReq', 'Refund requested'], ['refundOn', 'Refunded on'], ['refundAmt', 'Amount refunded (RM)'], ['refundRef', 'Refund ref.'], ['remarks', 'Remarks']];
-  const dt = k => ['closing', 'paidOn', 'validUntil', 'refundReq', 'refundOn'].includes(k), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const cols = [['tender', 'Tender / project'], ['client', 'Client'], ['tenderNo', 'Tender no.'], ['closing', 'Closing date'], ['kind', 'Type'], ['purpose', 'For'], ['amount', 'Amount (RM)'], ['paidOn', 'Paid / issued on'], ['method', 'Paid by'], ['ref', 'Reference no.'], ['bank', 'Bank / insurer'], ['validUntil', 'Valid until'], ['result', 'Result'], ['status', 'Status'], ['refundReq', 'Refund requested'], ['refundOn', 'Refunded on'], ['refundAmt', 'Amount refunded (RM)'], ['refundRef', 'Refund ref.'], ['dlpStart', 'DLP starts'], ['dlpEnd', 'DLP ends'], ['remarks', 'Remarks']];
+  const dt = k => ['closing', 'paidOn', 'validUntil', 'refundReq', 'refundOn', 'dlpStart', 'dlpEnd'].includes(k), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const rows = [cols.map(c => q(c[1])).join(','), ...(S.tenders || []).sort((a, b) => String(a.paidOn || '').localeCompare(String(b.paidOn || ''))).map(t => cols.map(([k]) => q(dt(k) ? dmy(t[k]) : t[k])).join(','))];
   const u = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], {type: 'text/csv'})), l = document.createElement('a'); l.href = u; l.download = `Tender deposits ${today()}.csv`; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
@@ -9188,7 +9233,7 @@ function tenderCard(){
   if(!S.canAdmin) return '';
   const acc = (S.company && S.company.tender) || {};
   const people = (S.users || []).filter(u => u.role === 'staff' && !isIntern(u.id)).sort((a, b) => String(S.names[a.id] || a.name || '').localeCompare(String(S.names[b.id] || b.name || '')));
-  return `<div class="card pad form" style="margin-top:16px"><b>💰 Tender deposits — who can see them</b><div class="small muted" style="margin:2px 0 10px">Earnest money, bank guarantees and deposits are seen only by admins and the staff ticked here. Interns, the programmer and sub-contractors never see them.</div>
+  return `<div class="card pad form" style="margin-top:16px"><b>💰 Bonds, retention &amp; tender deposits — who can see them</b><div class="small muted" style="margin:2px 0 10px">Earnest money, bank guarantees and deposits are seen only by admins and the staff ticked here. Interns, the programmer and sub-contractors never see them.</div>
     ${people.length ? people.map(u => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line2,#eee)"><input type="checkbox" data-tendu="${esc(u.id)}" ${acc[u.id] === true ? 'checked' : ''}> <span><b>${esc(S.names[u.id] || u.name || u.email || '')}</b> <span class="small muted">${esc(u.email || '')}</span></span></label>`).join('') : '<div class="small muted">No staff yet.</div>'}</div>`;
 }
 document.addEventListener('change', async e => { const t = e.target; if(!t.dataset) return;
