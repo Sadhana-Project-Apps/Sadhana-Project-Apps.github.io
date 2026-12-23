@@ -3882,7 +3882,7 @@ function settingsView(){
     ${ed?'<div class="row" style="margin-top:16px"><button class="btn pri" data-act="savesettings">Save details</button></div>':''}
   </div>
   ${S.canAdmin ? `<div class="card pad form" style="margin-top:16px"><div class="row"><div><b>Check setup</b><div class="small muted">Confirms the database and its rules are ready (reports, project files).</div></div><div class="sp"></div><button class="btn" data-act="checksetup">Check now</button></div><div id="setupOut">${S.setupOut || ''}</div></div>` : ''}
-  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 23 Dec 2026 (${APP_VER}) · 💰 Bonds, retention & tenders — projects (retention, performance bond) and tenders (deposit, earnest money)</div>
+  ${secureCard()}${tenderCard()}${viewAsCard()}<div class="card pad form" style="margin-top:16px"><div class="row"><div><div class="eyebrow">Signed in as</div><b>${esc(S.names[S.me]||'')}</b> <span class="small muted">${esc(FB.auth?.currentUser?.email||'')} · ${esc(ROLE_LABEL[S.myRole]||'')}</span></div><div class="sp"></div><button class="btn" data-act="signout">Sign out</button></div><div class="small muted" style="margin-top:8px"><button class="btn sm" data-act="chkupd" style="margin-right:8px">Check for update</button>App version 23 Dec 2026 (${APP_VER}) · 📄 Summary PDF of retention, bonds, tender deposits and earnest money</div>
     <p class="small muted" style="margin-bottom:0">${isStandalone() ? '✓ Running as an installed app.' : S.installEvt ? '<button class="btn sm pri" data-act="install">📲 Install as app</button>' : 'Install as an app: Chrome ⋮ → <b>Install app</b> / <b>Add to Home screen</b> · iPhone Safari: Share → <b>Add to Home Screen</b>.'}</p></div>
   <div class="card pad form" style="margin-top:16px">
     <h3 style="font-size:16px;margin-bottom:6px">How records are kept</h3>
@@ -5606,7 +5606,7 @@ function stampConfirm(img){
 }
 
 /* ---------- auto-update: phones pick up a new index.html by themselves (no hard refresh) ---------- */
-const APP_VER = 'Z124';
+const APP_VER = 'Z125';
 async function checkUpdate(){
   if(!navigator.onLine || location.protocol === 'file:') return;
   try {
@@ -7394,6 +7394,10 @@ document.addEventListener('click', async e => {
       if(k === 'ret'){ const c = projRetention(p.id); tdForm(null, {...base, kind: 'Retention', purpose: 'Retention', method: 'Retention', amount: c ? Math.round(c.held * 100) / 100 : '', paidOn: c ? c.date : '', ref: c ? c.doc.number : '', dlpMonths: '12'}); }
       else tdForm(null, {...base, kind: 'Bank guarantee', purpose: k === 'pb' ? 'Performance' : 'Other', method: 'Bank guarantee', paidOn: ''}); break; }
     case 'tdtab': S.tdTab = el.dataset.t; render(); break;
+    case 'tdsum': if(canTender()) tdSumForm(); break;
+    case 'tdsumgo': { const o = {proj: $('#tsProj')?.value || 'all', held: $('#tsHeld')?.value || 'held'}; document.querySelectorAll('.tsOpt').forEach(i => o[i.dataset.k] = i.checked);
+      try { localStorage.setItem('sde-tdsum', JSON.stringify(o)); } catch(e){}
+      el.disabled = true; el.textContent = 'Preparing PDF…'; try { await tdSummaryPDF(o); closeModal(); } catch(e){ console.error(e); toast('Could not make the PDF: ' + (e.message || e), true); el.disabled = false; el.textContent = '📄 Download PDF'; } break; }
     case 'tdpf': S.tdPf = el.dataset.f; render(); break;
     case 'tdnewk': if(canTender()) tdForm(null, {kind: el.dataset.k, purpose: 'Tender', method: el.dataset.k === 'Earnest money' ? 'Bank draft' : 'Online transfer'}); break;
     case 'tdna': { const p = projById(el.dataset.p); if(!p || !S.canAdmin) break; try { await S.db.doc('projects/' + p.id).update({bondNA: p.bondNA ? null : {by: S.me, at: new Date().toISOString()}}); toast(p.bondNA ? 'Performance bond needed again' : 'Marked as not required'); } catch(e){ dbErr(e); } break; }
@@ -9119,7 +9123,7 @@ function tendersView(){
   const sumOf = arr => arr.filter(tdOpen).reduce((a, t) => a + numv(t.amount) - (/^Partly/.test(t.status || '') ? numv(t.refundAmt) : 0), 0);
   const kpi = (l, v, sub, warn) => `<div class="card pad"${warn ? ' style="border-color:#e08e0b"' : ''}><div class="eyebrow">${l}</div><b style="font-size:20px">${v}</b><div class="small muted">${sub}</div></div>`;
   const head = `<div class="pagehead"><div><div class="eyebrow">🔒 Tender access only</div><h1>💰 Bonds, retention &amp; tender deposits</h1><div class="muted small">Retention and performance bonds for our projects, and the deposits and earnest money for tenders.</div></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="tdcsv">⤓ Excel (CSV)</button></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="tdsum">📄 Summary (PDF)</button><button class="btn" data-act="tdcsv">⤓ Excel (CSV)</button></div></div>
     ${S.tdBlocked ? `<div class="card pad" style="border-color:#c0392b">Not allowed yet — the admin needs to publish the latest Firebase rules.</div>` : ''}
     <div class="tabs" style="margin:12px 0">${[['proj', '🏗 Projects — retention & bonds'], ['tender', '📄 Tenders — deposits & earnest money'], ['all', '📋 All records']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tdtab" data-t="${k}">${l}</button>`).join('')}</div>`;
   if(tab === 'proj'){
@@ -9141,6 +9145,78 @@ function tendersView(){
   }
   return head + `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="tdnew">+ New record</button></div>${tdList(L)}`;
 }
+
+/* ---------- money summary (PDF): retention, performance bonds / BG, other BG / cheques, tender deposits, earnest money ---------- */
+const tdHeld = t => !tdOpen(t) ? 0 : Math.max(0, numv(t.amount) - (/^Partly/.test(t.status || '') ? numv(t.refundAmt) : 0));
+function tdSumForm(){
+  let o = {}; try { o = JSON.parse(localStorage.getItem('sde-tdsum') || '{}'); } catch(e){}
+  const ck = (k, l) => `<label><input type="checkbox" class="tsOpt" data-k="${k}" ${o[k] !== false ? 'checked' : ''}> ${l}</label>`;
+  showModal(`<div class="box"><div class="mh"><div><div class="eyebrow">💰 Bonds, retention &amp; tenders</div><h3>Summary (PDF)</h3></div></div><div class="mb"><div class="fgrid">
+    <div class="fld"><label>Include</label><div class="checks">${ck('ret', 'Retention sum by project')}${ck('pb', 'Performance bonds / bank guarantees')}${ck('oth', 'Other BG / cheques / deposits for projects')}${ck('dep', 'Tender deposits')}${ck('em', 'Earnest money')}</div></div>
+    <div class="fld half"><label>Projects</label><select id="tsProj">${[['all', 'On-going and completed'], ['run', 'On-going only'], ['done', 'Completed only']].map(([v, l]) => `<option value="${v}" ${o.proj === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="fld half"><label>Records</label><select id="tsHeld"><option value="held">Still held only</option><option value="all" ${o.held === 'all' ? 'selected' : ''}>Include returned / closed</option></select></div>
+  </div></div><div class="mf"><button class="btn pri" data-act="tdsumgo">📄 Download PDF</button></div></div>`);
+}
+async function tdSummaryPDF(o){
+  if(!window.jspdf){ toast('PDF tools are still loading — try again in a moment.', true); return; }
+  const {jsPDF} = window.jspdf, doc = new jsPDF({unit: 'mm', format: 'a4', orientation: 'landscape'}), W = 297, L = 14, CW = W - 28, c = company(), td = today();
+  const L0 = (S.tenders || []).filter(t => o.held === 'all' || tdOpen(t)), inProj = p => { const st = p.status || 'Active'; return o.proj === 'run' ? st === 'Active' : o.proj === 'done' ? st === 'Completed' : st !== 'On hold' || true; };
+  const projOk = t => { const p = projById(t.projectId); return p ? inProj(p) : o.proj === 'all'; };
+  const R = v => fmtRM(v).replace(/^RM\s*/, ''), note = t => tdAlerts(t).map(a => a[1]).join('; ');
+  const head = {fillColor: [31, 56, 100], textColor: 255, fontStyle: 'bold', fontSize: 8, halign: 'center', valign: 'middle'};
+  const base = {theme: 'grid', styles: {fontSize: 8, cellPadding: 1.6, lineColor: [120, 120, 120], lineWidth: 0.15, valign: 'top', overflow: 'linebreak'}, headStyles: head, footStyles: {fillColor: [235, 238, 245], textColor: 20, fontStyle: 'bold', fontSize: 8}, margin: {left: L, right: L, top: 16, bottom: 14}};
+  let y = 12;
+  try { const lh = await letterheadData(); const h = CW * lh.h / lh.w; doc.addImage(lh.url, 'JPEG', L, y, CW, Math.min(h, 34)); y += Math.min(h, 34) + 4; } catch(e){ doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(c.name || '', L, y + 4); y += 10; }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('SUMMARY OF RETENTION, BONDS & TENDER DEPOSITS', W / 2, y, {align: 'center'}); y += 5.5;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  doc.text(`As at ${dmy(td)}  ·  Projects: ${o.proj === 'run' ? 'on-going' : o.proj === 'done' ? 'completed' : 'on-going and completed'}  ·  ${o.held === 'all' ? 'Including returned / closed records' : 'Amounts still held'}  ·  Prepared by ${S.names[S.me] || ''}`, W / 2, y, {align: 'center'}); y += 6;
+  const sec = (no, title) => { if(y > 160){ doc.addPage(); y = 16; } doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(31, 56, 100); doc.text(`${no}. ${title}`, L, y); doc.setTextColor(0); y += 2; };
+  const table = (h, body, foot, colStyles) => { doc.autoTable({...base, rowPageBreak: 'avoid', startY: y, head: [h], body: body.length ? body : [[{content: 'None', colSpan: h.length, styles: {halign: 'center', textColor: 120}}]], foot: body.length && foot ? [fr(foot)] : undefined, showFoot: 'lastPage', columnStyles: colStyles}); y = doc.lastAutoTable.finalY + 7; };
+  const money = {halign: 'right'}, ctr = {halign: 'center'}, fr = row => row.map(v => /^-?[\d,]+\.\d\d$/.test(String(v)) ? {content: v, styles: {halign: 'right'}} : v);
+  // groups
+  const P = S.projects.filter(inProj).sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
+  const retRows = [];
+  P.forEach(p => { const recs = L0.filter(t => t.projectId === p.id && tdIsRet(t));
+    if(recs.length) recs.forEach(t => retRows.push({p, t, amt: numv(t.amount), rel: /^(Refunded|Partly)/.test(t.status || '') ? numv(t.refundAmt || (/^Refunded/.test(t.status || '') ? t.amount : 0)) : 0, held: tdHeld(t), src: 'Recorded' + (t.ref ? ' — ' + t.ref : ''), dlp: tdDlpEnd(t), st: t.status || 'With client', note: note(t)}));
+    else { const cr = projRetention(p.id); if(cr && cr.held > 0) retRows.push({p, amt: cr.held, rel: 0, held: cr.held, src: (cr.final ? 'Final claim ' : 'Latest claim ') + (cr.doc.number || ''), dlp: '', st: cr.final ? 'Held after final claim' : 'Held to date', note: cr.final ? 'Record DLP dates' : ''}); } });
+  const pb = L0.filter(t => tdIsBond(t) && projOk(t)), oth = L0.filter(t => !tdIsRet(t) && !tdIsBond(t) && !tdIsTender(t) && t.projectId && projOk(t));
+  const ten = L0.filter(tdIsTender), dep = ten.filter(t => t.kind !== 'Earnest money'), em = ten.filter(t => t.kind === 'Earnest money');
+  const sumH = a => a.reduce((x, t) => x + tdHeld(t), 0);
+  // overview
+  let n = 0; sec(++n, 'Overview');
+  const ov = [];
+  if(o.ret) ov.push(['Retention sum (projects)', retRows.length, R(retRows.reduce((a, r) => a + r.held, 0)), retRows.filter(r => r.note).length || '-']);
+  if(o.pb) ov.push(['Performance bonds / bank guarantees', pb.length, R(sumH(pb)), pb.filter(t => tdAlerts(t).length).length || '-']);
+  if(o.oth) ov.push(['Other BG / cheques / deposits (projects)', oth.length, R(sumH(oth)), oth.filter(t => tdAlerts(t).length).length || '-']);
+  if(o.dep) ov.push(['Tender deposits', dep.length, R(sumH(dep)), dep.filter(t => tdAlerts(t).length).length || '-']);
+  if(o.em) ov.push(['Earnest money', em.length, R(sumH(em)), em.filter(t => tdAlerts(t).length).length || '-']);
+  const tot = (o.ret ? retRows.reduce((a, r) => a + r.held, 0) : 0) + (o.pb ? sumH(pb) : 0) + (o.oth ? sumH(oth) : 0) + (o.dep ? sumH(dep) : 0) + (o.em ? sumH(em) : 0);
+  doc.autoTable({...base, startY: y, tableWidth: 180, head: [['Item', 'No. of records', 'Amount held (RM)', 'Needs attention']], body: ov, foot: [fr(['TOTAL', '', R(tot), ''])], showFoot: 'lastPage', columnStyles: {0: {cellWidth: 80}, 1: {...ctr, cellWidth: 28}, 2: {...money, cellWidth: 40}, 3: {...ctr}}}); y = doc.lastAutoTable.finalY + 7;
+  if(o.ret){ sec(++n, 'Retention sum by project (after final claim)');
+    table(['No', 'Project', 'Client', 'Project status', 'Source', 'Retention (RM)', 'Released (RM)', 'Balance held (RM)', 'DLP ends', 'Status', 'Remarks'],
+      retRows.map((r, i) => [i + 1, `${r.p.code || ''}\n${r.p.name || ''}`, r.p.client || '', r.p.status || 'Active', r.src, R(r.amt), r.rel ? R(r.rel) : '-', R(r.held), r.dlp ? dmy(r.dlp) : '-', r.st, r.note]),
+      ['', 'TOTAL', '', '', '', R(retRows.reduce((a, r) => a + r.amt, 0)), R(retRows.reduce((a, r) => a + r.rel, 0)), R(retRows.reduce((a, r) => a + r.held, 0)), '', '', ''],
+      {0: {...ctr, cellWidth: 8}, 1: {cellWidth: 44}, 2: {cellWidth: 28}, 3: {cellWidth: 18}, 4: {cellWidth: 30}, 5: {...money, cellWidth: 22}, 6: {...money, cellWidth: 20}, 7: {...money, cellWidth: 24}, 8: {...ctr, cellWidth: 18}, 9: {cellWidth: 25}}); }
+  const recTable = (title, L2, withProj) => { sec(++n, title);
+    table(['No', withProj ? 'Project' : 'Tender', 'Client', withProj ? 'Type' : 'Tender no. / closing', 'Bank / reference', 'Amount (RM)', 'Issued / paid', 'Valid until', withProj ? 'Copy' : 'Result', 'Status', 'Held (RM)', 'Remarks'],
+      L2.slice().sort((a, b) => String((projById(a.projectId) || {}).code || a.tender || '').localeCompare(String((projById(b.projectId) || {}).code || b.tender || ''))).map((t, i) => { const p = projById(t.projectId) || {};
+        return [i + 1, withProj ? `${p.code || ''}\n${p.name || t.tender || ''}` : (t.tender || ''), t.client || p.client || '', withProj ? [t.kind, t.purpose && t.purpose !== 'Performance' ? t.purpose : ''].filter(Boolean).join(' — ') : [t.tenderNo, t.closing ? 'closes ' + dmy(t.closing) : ''].filter(Boolean).join('\n'),
+          [t.bank, [t.method, t.ref].filter(Boolean).join(' ')].filter(Boolean).join('\n'), R(t.amount), dmy(t.paidOn) || '-', dmy(t.validUntil) || '-', withProj ? ((t.att || 0) > 0 ? 'Yes' : 'No') : (t.result || '-'),
+          (t.status || 'With client') + (t.refundOn ? '\n' + dmy(t.refundOn) : ''), R(tdHeld(t)), note(t) || t.remarks || '']; }),
+      ['', 'TOTAL', '', '', '', R(L2.reduce((a, t) => a + numv(t.amount), 0)), '', '', '', '', R(sumH(L2)), ''],
+      {0: {...ctr, cellWidth: 8}, 1: {cellWidth: 42}, 2: {cellWidth: 26}, 3: {cellWidth: 26}, 4: {cellWidth: 30}, 5: {...money, cellWidth: 22}, 6: {...ctr, cellWidth: 18}, 7: {...ctr, cellWidth: 18}, 8: {...ctr, cellWidth: 16}, 9: {cellWidth: 22}, 10: {...money, cellWidth: 20}}); };
+  if(o.pb) recTable('Performance bonds / bank guarantees', pb, 1);
+  if(o.oth) recTable('Other bank guarantees, cheques and deposits for projects', oth, 1);
+  if(o.dep) recTable('Tender deposits', dep, 0);
+  if(o.em) recTable('Earnest money', em, 0);
+  const pages = doc.getNumberOfPages();
+  for(let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(110);
+    doc.text(`${c.name || ''} — Summary of retention, bonds & tender deposits as at ${dmy(td)} — CONFIDENTIAL`, L, 203); doc.text(`Page ${i} of ${pages}`, W - L, 203, {align: 'right'}); doc.setTextColor(0); }
+  const name = `Summary of retention, bonds and tender deposits ${dmy(td).replace(/\//g, '-')}.pdf`;
+  if(o.blob) return doc.output('blob');
+  await S.dl.save({filename: name, data: doc.output('blob')});
+}
+
 function tdProjRow(p){
   const ret = tdOf(p.id).filter(tdIsRet), calc = projRetention(p.id), st = tdTask(p), pb = tdPB(p.id), other = tdOf(p.id).filter(t => !tdIsRet(t) && !tdIsBond(t)), done = (p.status || 'Active') !== 'Active';
   const line = (t, what) => { const al = tdAlerts(t); return `<div class="small" style="margin:3px 0"><a href="#" data-act="tdopen" data-id="${esc(t.id)}"><b>${fmtRM(t.amount)}</b></a> ${esc(what(t))} · <span class="${tdOpen(t) ? '' : 'muted'}">${esc(t.status || 'With client')}</span>${(t.att || 0) > 0 ? ' · 📎' + t.att : ' · <span style="color:#b26a00">no copy</span>'}${al.map(([c, m]) => `<div style="color:${c === 'red' ? '#c0392b' : '#b26a00'}">⚠ ${esc(m)}</div>`).join('')}</div>`; };
